@@ -73,7 +73,7 @@ function ρ_vortex(r)
     return √((a₁ * r^2 + a₂ * r^4) / (1 + b₁ * r^2 + b₂ * r^4))
 end
 
-# The following function allows to create a vortex pair:
+# Vortex-pair profile:
 
 function init_VR_tanh(x, y, ξ, v₊, v₋, grid)
     x₋, y₋ = (x - v₋[1]), (y - v₋[2])

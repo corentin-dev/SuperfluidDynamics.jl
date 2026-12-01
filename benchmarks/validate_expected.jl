@@ -48,7 +48,7 @@ function readcsv(path)
 end
 
 # ---------------------------------------------------------------------------
-# imaginary-time ground state (fixed point: converged answer is dt-independent)
+# imaginary-time ground state
 # ---------------------------------------------------------------------------
 function ground_state(dim::Int, gammas; beta, L, Nx, dt, niter, m::Integer=0,
                       MT=NumModelBackwardEuler)
@@ -70,9 +70,7 @@ function ground_state(dim::Int, gammas; beta, L, Nx, dt, niter, m::Integer=0,
     γnames = (:γx, :γy, :γz)
     pot = PotentialQuadratic(field; [γnames[i] => gammas[i] for i in 1:dim]...)
     param = GrossPitaevskiiParameters(; coeffΔ=-0.5, β=beta, Ω=0.0, pot=pot)
-    # Backward Euler: a descent scheme, which is what drives E to the minimum.
-    # Crank-Nicolson / CN-QuasiNewton are not: nothing pushes E down, so they can
-    # settle on a fixed point that is not the ground state.
+    # `MT` selects the time-integration model.
     n = MT(field, param, dt, niter, 10 * niter)
     prev, stall = Inf, 0
     for it in 1:niter
@@ -133,8 +131,8 @@ function case_baodu2d3d()
             record("$(c.name) rms[$d]", g.rms[d], c.rms[d], 5e-3)
         end
     end
-    println("  REPORT: stirrer rows NOT run — no stirrer potential in src/, exact")
-    println("  V formula missing from the provided files (asked the user).")
+    println("  REPORT: stirrer rows NOT run — no stirrer potential in src/")
+    println("  V formula missing from the provided files.")
 end
 
 # ---------------------------------------------------------------------------

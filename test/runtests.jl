@@ -574,8 +574,7 @@ end
     @test mass_rel("RK4", 0.004, 0.2, 2.0) < 1e-7
 end
 
-# Temporal order per 2/3-filter placement: only β > 0 separates them (otherwise the
-# term to filter is zero).
+# Temporal order per 2/3-filter placement (β > 0).
 @testset "GP explicit RK: 2/3-filter placement and nonlinear temporal order (2D)" begin
     grid = Grid((32, 32), ((-2π, 2π), (-2π, 2π)))
     T = 0.1
@@ -639,7 +638,7 @@ end
 
 # Splitting order on a periodic box with V = Ω = 0, by step refinement: 1 for Lie,
 # 2 for Strang.
-@testset "GP splitting: time order and exact mass conservation (2D)" begin
+@testset "GP splitting: time order and mass conservation (2D)" begin
     function run_split(order, nsteps; N=32, L=2π, β=20.0, T=0.2)
         Δt = T / nsteps
         grid = Grid((N, N), ((-L, L), (-L, L)))
@@ -688,7 +687,7 @@ end
 end
 
 @testset "3D curl (FFT)" begin
-    # Non-cubic box: an axis swap would show up as an O(1) error.
+    # Non-cubic box.
     grid = Grid((32, 24, 40), ((-4, 4), (-5, 5), (-3, 3)))
     field = Field(grid, ComplexField(); ndims=3)
     Lx, Ly, Lz = grid.Lx, grid.Ly, grid.Lz
@@ -778,7 +777,7 @@ end
 end
 
 # Beltrami mode (u×ω = 0).
-@testset "NS Beltrami exact decay" begin
+@testset "NS Beltrami decay" begin
     grid = Grid((32, 24, 40), ((-4, 4), (-5, 5), (-6, 6)))
     Lx, Ly, Lz = grid.Lx, grid.Ly, grid.Lz
     kx, ky, kz = 2π / Lx, 2π / Ly, 2π / Lz
@@ -940,7 +939,7 @@ end
 end
 
 # 2D shear flow.
-@testset "NS 2D shear-flow exact decay" begin
+@testset "NS 2D shear-flow decay" begin
     grid = Grid((32, 24), ((-4, 4), (-5, 5)))
     Ly = grid.Ly
     ky = 2π / Ly
@@ -1117,7 +1116,7 @@ end
 end
 
 # NSGP in 3D
-@testset "NSGP 3D: z-invariant state reproduces the 2D evolution" begin
+@testset "NSGP 3D: z-invariant state vs 2D" begin
     N, L = 24, 4.0
     g2 = Grid((N, N), ((-L, L), (-L, L)))
     g3 = Grid((N, N, N), ((-L, L), (-L, L), (-L, L)))

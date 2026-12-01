@@ -27,8 +27,7 @@ using WGLMakie # hide
 WGLMakie.activate!() # hide
 WGLMakie.Bonito.Page(; exportable=true, offline=true) # hide
 
-# If a checkpoint exists (git-LFS `docs/save`), we restart from it so the page
-# does not have to recompute the full stationary relaxation:
+# If a checkpoint exists (git-LFS `docs/save`), restart from it:
 
 use_saves = true # hide
 #if you want to re-run the page, change to false # hide

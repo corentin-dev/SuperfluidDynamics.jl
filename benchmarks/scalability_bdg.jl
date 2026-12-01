@@ -23,8 +23,7 @@ comm = MPI.COMM_WORLD
 rank = MPI.Comm_rank(comm)
 nranks = MPI.Comm_size(comm)
 
-# 20x20 on [-6,6]^2 keeps the analytic-spectrum regime of the unit test;
-# larger grids make the local/global mismatch likelier to bite.
+# 20x20 on [-6,6]^2, matching the unit-test setup.
 grid = Grid((N, N), ((-6.0, 6.0), (-6.0, 6.0)))
 field = Field(grid, ComplexField())
 ωx, ωy = 1.0, sqrt(2.0)

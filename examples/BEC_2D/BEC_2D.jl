@@ -92,8 +92,7 @@ nummodel = NumModelBackwardEuler(field, param, Δt, niter, freqbckp; nkrylov=500
 
 # ### Run the first simulation
 
-# If a checkpoint exists (git-LFS `docs/save`), we restart from it so the page
-# does not have to recompute the full imaginary-time relaxation:
+# If a checkpoint exists (git-LFS `docs/save`), restart from it:
 
 use_saves = true # hide
 #if you want to re-run the page, change to false # hide

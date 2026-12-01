@@ -520,11 +520,7 @@ end
     ξmax_global(plan)
 
 2/3-rule bound ξmax = (4/9)·min_d max|ξ_d|², from the plan's GLOBAL
-wavenumber vectors. The spectral fields are dealiased on the last pencil,
-whose grid is distributed over two directions: a rank-local max sees only
-part of the spectrum, its bound is smaller than the global one, and the rank
-then zeroes modes its peers keep — physics that would depend on the rank
-count. Models cache the value at construction (`n.ξmax`).
+wavenumber vectors. Models cache the value at construction (`n.ξmax`).
 """
 ξmax_global(plan::PlanFFT2D) = (4 / 9) * min(maximum(abs2, plan.ξx), maximum(abs2, plan.ξy))
 function ξmax_global(plan::PlanFFT3D)
@@ -658,8 +654,7 @@ is a circulant matrix, hence a Fourier multiplier, so each derivative is
 [`compact_multiplier`](@ref). It reuses the standard FFT plan machinery
 (`mul_x!`/`ldiv_x!`/`grid_x`/…).
 
-Only complex fields are supported, because the FFT scratch buffers are
-complex.
+The FFT scratch buffers are complex, so the field is complex.
 
 # Fields
 * `fft`: the underlying FFT plan providing the transforms, wavenumbers and

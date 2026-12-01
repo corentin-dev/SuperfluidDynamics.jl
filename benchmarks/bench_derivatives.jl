@@ -125,7 +125,7 @@ function main()
     Ns = [64, 128, 256, 512]
     println("Spectral vs finite-difference vs compact derivative schemes")
     println("Input: 4 cosine modes on [0,24]^2, one complex component.")
-    println("Outputs measured: dx, ddx, dy, ddy.  Thread count: 1.")
+    println("Outputs: dx, ddx, dy, ddy.  Thread count: 1.")
     println()
 
     # accumulate: results[scheme][N] = (err, tmin)

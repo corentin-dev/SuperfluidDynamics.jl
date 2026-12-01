@@ -25,8 +25,7 @@ end
     dealias!(u_hat, ξx, ξy, ξz, ξmax)
 
 2/3-rule dealiasing: zero out the modes of the spectral vector field `u_hat`
-whose |k|² exceeds `ξmax` (the GLOBAL bound from `ξmax_global`; passing a
-rank-local bound makes the filtered modes depend on the rank count).
+whose |k|² exceeds `ξmax` (the GLOBAL bound from `ξmax_global`).
 """
 function dealias!(u_hat, ξx, ξy, ξz, ξmax)
     @. u_hat[1] *= (ξx^2 + ξy^2 + ξz^2) < ξmax

@@ -374,7 +374,7 @@ function timeStep!(n::NumModelRK4Imp)
         @. n.uk_hat[i] = n.u_hat[i] + Δt * n.k3[i]
     end
     rhs!(n, n.uk_hat, n.k4)
-    # combine + implicit viscosity (exact spectral multiplier)
+    # combine + implicit viscosity (spectral multiplier)
     gridξ = spectral_grid(plan)
     νdt = n.param.ν * Δt
     if ndims(gridξ) == 3

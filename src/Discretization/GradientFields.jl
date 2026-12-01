@@ -94,9 +94,9 @@ Returns a GradientField2D or GradientRotField2D.
 Parameters are:
 
 - `f`: a field
-- `rotation`: specify if a rotation should be computed or not.
-- `laplacian`: specify if a rotation should be computed or not.
-- `vorticity`: specify if a rotation should be computed or not.
+- `rotation`: whether to compute the rotation.
+- `laplacian`: whether to compute the Laplacian.
+- `vorticity`: whether to compute the curl.
 """
 function GradientField(f::F; rotation::Bool=false, laplacian::Bool=true,
                        vorticity::Bool=false) where {F<:AbstractField2D}
@@ -128,9 +128,9 @@ Returns a GradientField3D or GradientRotField3D.
 Parameters are:
 
 - `f`: a field
-- `laplacian`: specify if a rotation should be computed or not.
-- `rotation`: specify if a rotation should be computed or not.
-- `vorticity`: specify if a rotation should be computed or not.
+- `laplacian`: whether to compute the Laplacian.
+- `rotation`: whether to compute the rotation.
+- `vorticity`: whether to compute the curl.
 """
 function GradientField(f::F; rotation::Bool=false, laplacian::Bool=true,
                        vorticity::Bool=false) where {F<:AbstractField3D}

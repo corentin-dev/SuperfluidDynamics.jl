@@ -1,8 +1,7 @@
 # MPI device-pointer probe: whether MPI accepts device buffers (CUDA-aware MPI).
 # The pencil transposes inside Plan/FFT exchange PencilArrays between ranks; this
 # checks buffer construction and a point-to-point exchange. The buffer
-# construction is tested and synchronised BEFORE any blocking point-to-point
-# call.
+# construction is done and synchronised BEFORE any blocking point-to-point call.
 #
 #   mpiexec -n 2 julia --project=. -t1 -O3 benchmarks/gpu_mpi_send.jl
 

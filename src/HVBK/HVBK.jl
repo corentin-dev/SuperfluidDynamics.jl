@@ -16,8 +16,8 @@ F = -½ rb |∇×u_s| (u_n - u_s)
 
 `P` is the Helmholtz projector, `ν_n`,`ν_s` the normal/superfluid kinematic
 viscosities, `rb` the (linear) mutual-friction coefficient, `ρn`,`ρs` the
-densities and `ρt` the total density (defaults to `ρn+ρs`). The friction is an
-internal force: the **total momentum** `ρn u_n + ρs u_s` is conserved.
+densities and `ρt` the total density (defaults to `ρn+ρs`). The friction enters
+the two equations with opposite density weights.
 
 Only the linear mutual friction above is implemented: the nonlinear Iksada
 friction and the transverse Anisov–Peiris–Pitaevskii term of the full HVBK
@@ -64,9 +64,9 @@ end
     NumModelHVBK(fn, fs, param, Δt, niter, freqbckp; stepper="RK2")
 
 Linear HVBK two-fluid model. `fn` is the normal-fluid velocity (2D or 3D vector
-field) and `fs` the superfluid velocity; both must share the same grid and array
+field) and `fs` the superfluid velocity; both defined on the same grid and array
 type. The common time step `Δt` is integrated with `stepper` ∈ "RK1" or "RK2".
-Each fluid's viscous Laplacian is implicit via the exact spectral multiplier
+Each fluid's viscous Laplacian is implicit via the spectral multiplier
 `exp(-ν Δt |k|²)`, and both fields are Helmholtz-projected (incompressible) and
 2/3-dealiased at every step.
 """

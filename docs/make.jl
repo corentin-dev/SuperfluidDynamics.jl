@@ -63,7 +63,7 @@ makedocs(; authors="Corentin Lothode <corentin.lothode@inrae.fr> and contributor
          repo="https://plmlab.math.cnrs.fr/lothode/SuperfluidDynamics.jl",
          sitename="SuperfluidDynamics.jl",
          # `prettyurls=false`: page `foo.html` (not `foo/index.html`) so the
-         # per-page Bonito/JSServe assets are referenced with a stable relative
+         # per-page Bonito/JSServe assets are referenced with a fixed relative
          # path. `size_threshold=nothing`: the interactive WebGL figures are
          # inlined in the page HTML, which exceeds the default 200 KiB limit.
          format=Documenter.HTML(prettyurls=false, size_threshold=nothing),

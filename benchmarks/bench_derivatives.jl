@@ -8,7 +8,7 @@
 #      and the "cost to reach a target accuracy" (N required for err < threshold).
 #
 # Schemes:
-#   FFT : spectral (exact for resolved modes)
+#   FFT : spectral
 #   FD6 : plain central difference, order 6 (the package default)
 #   FD8 : plain central difference, order 8 (via low-level kernels)
 #   CP6 : compact finite difference, order 6 (the new periodic compact scheme)

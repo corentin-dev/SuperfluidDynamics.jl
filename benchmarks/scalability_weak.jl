@@ -6,7 +6,7 @@
 # Environment:
 #   MODEL   ns (default) or gp
 #   BASE    per-rank cube edge at 1 rank (default 64)
-#   STEPS   time steps measured (default 20)
+#   STEPS   time steps (default 20)
 
 using MPI
 MPI.Init()

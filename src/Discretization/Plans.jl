@@ -364,7 +364,7 @@ Consequences for the row-varying LHS (tridiagonal, diagonal 1, off-diagonals
   `g_1 + 2α g_2 = r_1` and `g_n + 2α g_{n-1} = r_n`, i.e.
   `sup[1] = sub[n] = 2α`; all other off-diagonals are `α`.
 
-Solved by a plain (non-cyclic) Thomas sweep, exactly as the Dirichlet NP path
+Solved by a plain (non-cyclic) Thomas sweep, as in the Dirichlet NP path
 ([`compact_setup_np`](@ref)); the line kernels dispatch on this axis type.
 """
 function compact_setup_neu(n::Int, Δ::Real, order::Int)
@@ -719,7 +719,7 @@ are both supported.
 * `ax`, `a2x`, `ay`, `a2y`: per-axis compact multipliers (1st and 2nd
   derivative), kept on the device.
 * `ϕytmp`, `dytmp`, `ddytmp`: preallocated scratch fields in the ``y``
-  layout used by the y-direction dispatch (avoids per-call GPU allocation).
+  layout used by the y-direction dispatch.
 """
 struct PlanCompactGPU2D{N} <: AbstractCompactPlan{N}
     "reference to a field."
@@ -893,9 +893,7 @@ function Plan(f::F;
                                        compact_multiplier(ξy, f.g.Δy, 2))
         end
         # Default (:auto / :thomas): dedicated CUDA Thomas kernel (periodic and
-        # Dirichlet axes alike). CUDA must be available (it is a hard
-        # dependency of this package, but the kernels are only compiled when it
-        # loads).
+        # Dirichlet axes alike). The kernels are only compiled when CUDA loads.
         if CUDA === nothing
             error("CompactPlan(backend=$(t.backend)) on a $(A) grid needs CUDA, " *
                   "which is not available in this build. Use CompactPlan(backend=:spectral) " *

@@ -6,7 +6,7 @@
 #
 # Environment:
 #   PAIR_N      grid size per direction (default 128)
-#   PAIR_STEPS  steps measured (default 100)
+#   PAIR_STEPS  steps (default 100)
 
 using MPI
 MPI.Init()

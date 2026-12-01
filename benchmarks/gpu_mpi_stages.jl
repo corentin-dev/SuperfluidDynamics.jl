@@ -1,5 +1,4 @@
-# Staged GPU + MPI probe: each stage prints a marker before running, so the
-# last marker in the log shows where execution stopped.
+# Staged GPU + MPI probe: each stage prints a marker before running.
 #
 #   GPU_MPI_CPU=1  mpiexec -n 2 julia --project=. -t1 -O3 benchmarks/gpu_mpi_stages.jl
 #   mpiexec -n 2 julia --project=. -t1 -O3 benchmarks/gpu_mpi_stages.jl

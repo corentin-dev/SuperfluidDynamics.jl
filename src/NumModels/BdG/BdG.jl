@@ -53,7 +53,7 @@ normalization ``\\|u\\|^2-\\|v\\|^2 = 1`` and the positive-norm member of each
 ``\\omega\\leftrightarrow-\\omega`` pair is kept.
 
 `timeStep!` runs the whole eigensolve (this is an eigensolver, not a time
-stepper), so the standard driver `solve!(n)` works with `n.niter = 1`.
+stepper); `solve!(n)` with `n.niter = 1` drives it through the standard loop.
 
 It contains the following informations:
 
@@ -97,7 +97,7 @@ end
 """
 $(TYPEDSIGNATURES)
 
-Builds a `NumModelBdG`. The field `f` must contain the stationary state ψ₀
+Builds a `NumModelBdG`. `f` holds the stationary state ψ₀
 (see e.g. `NumModelGPRK` with a large `niter` or the implicit GP models to
 obtain one). `param` carries the potential, the interaction coefficient `β`
 and the rotation `Ω`.
@@ -137,7 +137,7 @@ end
 # For the BdG model the "energy" is just the GP energy of the stationary
 # state (constant), so the `GrossPitaevskii` energy dispatch (typed for
 # GrossPitaevskiiParameters) does not apply; this overload returns the same
-# 4-tuple (EΩ, EΔ, Eβ, E_total) so `solve!` works unchanged.
+# 4-tuple (EΩ, EΔ, Eβ, E_total) consumed by the `solve!` loop.
 function energy(n::NumModelBdG, showEnergy=false)
     ϕ = n.f.ϕ
     coeffΔ, Ω, β = n.param.coeffΔ, n.param.Ω, n.param.β
@@ -165,7 +165,7 @@ end
 # ---------------------------------------------------------------------------
 
 # Dispersive part of H: coeffΔ ∇² - iΩ L_z (single computeDerivatives! call).
-# n.gf must be a GradientField with rotation=true.
+# `n.gf` is a GradientField with rotation=true.
 function _lapRot(n::NumModelBdG, u)
     computeDerivatives!(n.gf, n.plan, u)
     tmp = similar(u)
@@ -225,7 +225,7 @@ function bdg_apply!(n::NumModelBdG, out, u, v)
 end
 
 # Apply the operator to a stacked vector [u; v] (as used by the LinearMap).
-# The package derivative machinery works on PencilArrays, so the views are
+# The package derivative machinery operates on PencilArrays, so the views are
 # copied into the scratch arrays `n.utmp`/`n.vtmp` (same layout as f.ϕ).
 function _bdg_apply!(n::NumModelBdG, out, x)
     ψp = n.f.ϕ
@@ -330,7 +330,7 @@ function _timeStep_distributed!(n::NumModelBdG)
             ok[] = 0
             rethrow()
         finally
-            # always release the other ranks, also when Arpack threw
+            # release the other ranks, also when Arpack threw
             cmd[] = 0
             MPI.Bcast!(cmd, 0, comm)
             MPI.Bcast!(ok, 0, comm)

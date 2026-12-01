@@ -3,12 +3,12 @@ export taylor_green!
 # Coordinate vectors shaped for broadcasting along dimension `d` of an
 # `N`-dimensional field.
 #
-# `f.x`, `f.y`, `f.z` are lazy `PencilArrays` grid components. They already
-# broadcast correctly (`Broadcast.broadcastable` reshapes the underlying local
-# coordinates), but wrapping them in `reshape(...)` hides them inside a
-# `Base.ReshapedArray` that Adapt cannot unwrap, so a fused CUDA broadcast fails
-# with "passing non-bitstype argument". Hence: use `broadcastable` for lazy
-# components, and a plain `reshape` for ordinary vectors (CPU or device).
+# `f.x`, `f.y`, `f.z` are lazy `PencilArrays` grid components, whose
+# `Broadcast.broadcastable` reshapes the underlying local coordinates. Wrapping
+# them in `reshape(...)` hides them inside a `Base.ReshapedArray` that Adapt
+# cannot unwrap, and a fused CUDA broadcast then fails with "passing
+# non-bitstype argument". Use `broadcastable` for lazy components, and a plain
+# `reshape` for ordinary vectors (CPU or device).
 @inline _bcoord(v, ::Val{d}, ::Val{N}) where {d,N} =
     reshape(v, ntuple(j -> j == d ? length(v) : 1, Val(N)))
 @inline _bcoord(v::PencilArrays.LocalGrids.RectilinearGridComponent, ::Val{d},
@@ -112,7 +112,7 @@ equations in 2D and 3D, in the vorticity-advection form
 where `P` is the spectral Helmholtz projector onto divergence-free fields.
 
 The nonlinear term `-P(u × ω)` is treated explicitly (RK4), the viscosity is
-treated implicitly as the exact spectral multiplier `exp(-ν Δt |k|²)` applied
+treated implicitly as the spectral multiplier `exp(-ν Δt |k|²)` applied
 at each full step. A 2/3-rule dealiasing is applied to the nonlinear term.
 
 The 2D and 3D cases share the same model: only the dimension-specific kernels
@@ -390,7 +390,7 @@ function timeStep!(n::NumModelRK4Imp)
             @. n.u_hat[i] *= exp(-νdt * (gridξ.x^2 + gridξ.y^2))
         end
     end
-    # final projection to keep div u = 0 (matches Fortran NS_model: project_uk)
+    # final projection (div u = 0)
     project!(n, n.u_hat)
     # back to physical
     ldiv_all!(n.f.u, plan, n.u_hat)

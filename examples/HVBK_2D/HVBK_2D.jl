@@ -36,8 +36,7 @@ fs = Field(grid, ComplexField(); ndims=2)   # superfluid
 # ## Initialisation
 
 # Both fluids start from divergence-free Taylor-Green-like background modes with
-# slightly different wavelengths, so the relative motion (and hence the mutual
-# friction) is non-trivial:
+# slightly different wavelengths:
 
 kx = 2π / grid.Lx; ky = 2π / grid.Ly
 @. fn.ux = sin(ky * fn.y) * cos(kx * fn.x)

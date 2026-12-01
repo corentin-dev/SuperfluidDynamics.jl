@@ -6,7 +6,7 @@
 #
 # Environment:
 #   HB_N      grid size per direction (default 64)
-#   HB_STEPS  number of time steps measured (default 20)
+#   HB_STEPS  time steps (default 20)
 
 using MPI
 MPI.Init()
@@ -25,9 +25,7 @@ grid = Grid((N, N, N), ((-2π, 2π), (-2π, 2π), (-2π, 2π)))
 fn = Field(grid, ComplexField(); ndims=3)   # normal fluid
 fs = Field(grid, ComplexField(); ndims=3)   # superfluid
 
-# taylor_green! is divergence-free by construction; the superfluid takes a
-# scaled counter-flow, so both fields survive the spectral projection and the
-# relative motion keeps mutual friction doing work at every step.
+# A divergence-free Taylor-Green normal fluid and a scaled counter-flow superfluid.
 taylor_green!(fn, fn.x, fn.y, fn.z)
 @. fs.ux = -0.7 * fn.ux
 @. fs.uy = -0.7 * fn.uy

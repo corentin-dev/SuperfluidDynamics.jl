@@ -6,7 +6,7 @@
 #
 # Environment:
 #   GP_N      grid size per direction (default 96)
-#   GP_STEPS  number of time steps measured (default 20)
+#   GP_STEPS  time steps (default 20)
 
 using MPI
 MPI.Init()
@@ -25,7 +25,7 @@ nranks = MPI.Comm_size(comm)
 grid = Grid((N, N, N), ((-π, π), (-π, π), (-π, π)))
 field = Field(grid, ComplexField())
 
-# A smooth non-stationary state: a modulated Gaussian, so every step is real work.
+# A smooth non-stationary state: a modulated Gaussian.
 init = InitGauss(field; γz=1.0, Ω=1.0)
 initField!(init)
 

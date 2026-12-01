@@ -6,7 +6,7 @@
 #
 # Environment:
 #   NS_N      grid size per direction (default 96)
-#   NS_STEPS  number of time steps measured (default 20)
+#   NS_STEPS  time steps (default 20)
 
 using MPI
 MPI.Init()

@@ -89,8 +89,7 @@ computed with the package spectral operators (`lapRot`), written into `out`
 function gp_rhs!(n::NumModelGPRK, out, ψ)
     lin = lapRot(n, ψ)                          # (−coeffΔ ∇² + iΩ L_z) ψ, spectral
     if n.filter === :product
-        # The filter acts on the term, not on ψ: the stages stay a polynomial in Δt,
-        # so the order of `stepper` is preserved.
+        # The filter acts on the term, not on ψ.
         _gp_nl!(n, n.nl, ψ)
         @. out = 1im * (lin - n.nl)
     else
@@ -104,7 +103,8 @@ end
     _gp_nl!(n, out, ψ)
 
 Nonlinear term ``(V + β|ψ|²)ψ``, 2/3-filtered: built in physical space, filtered
-in the spectral domain, returned in the layout of `ψ`. `out` must not alias `ψ`.
+in the spectral domain, returned in the layout of `ψ`. `out` is a separate array
+from `ψ`.
 """
 function _gp_nl!(n::NumModelGPRK, out, ψ)
     V, β = n.param.pot.V, n.param.β

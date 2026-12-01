@@ -5,7 +5,7 @@
 Incompressible Navier-Stokes equations in the vorticity-advection form,
 `∂t u = νΔu − P(u × ∇×u)`, solved by a semi-implicit Runge-Kutta (RK4)
 scheme following the GPS approach [1]. The viscous Laplacian is handled by
-the exact implicit multiplier `exp(−ν Δt |k|²)`, with the spectral Helmholtz
+the spectral multiplier `exp(−ν Δt |k|²)`, with the spectral Helmholtz
 projector `P` and 2/3-rule dealiasing. Works in 2D and 3D.
 
 ```@docs
@@ -39,7 +39,7 @@ NumModelNSGP
 The linear HVBK two-fluid model [3]: two incompressible velocity fields (normal and
 superfluid), each advecting its own vorticity, coupled by the **linear mutual
 friction** `F = −½ rb |∇×u_s| (u_n − u_s)` with density weighting `ρs/ρt` and
-`−ρn/ρt` (the total momentum is conserved). RK1/RK2, exact implicit viscous
+`−ρn/ρt` (the total momentum is conserved). RK1/RK2, spectral viscous
 multiplier, Helmholtz projection and 2/3 dealiasing. The implementation covers
 the model above only: the nonlinear Iksada friction and the transverse
 Anisov–Peiris–Pitaevskii term of [3] are not implemented.

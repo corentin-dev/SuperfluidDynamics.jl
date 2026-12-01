@@ -5,7 +5,7 @@
 # incompressible Navier-Stokes equations, using the semi-implicit Runge-Kutta
 # scheme [`NumModelRK4Imp`](@ref).
 # The nonlinear advection is treated explicitly (RK4), the viscosity
-# implicitly through the exact spectral multiplier ``exp(-νΔt |k|²)``, and a
+# implicitly through the spectral multiplier ``exp(-νΔt |k|²)``, and a
 # 2/3-rule dealiasing is applied to the nonlinear term.
 
 # We first load the package, in order to have all the constructors and functions available.

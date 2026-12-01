@@ -210,8 +210,7 @@ end
     @test relerr(gf.ddz, -kz^2 * ϕ)   < TOL_FD
 end
 
-# Compact Dirichlet: boundary layer on the first/last two points, so the comparison
-# trims 2 per bounded face.
+# Compact Dirichlet: boundary layer on the first/last two points.
 @testset "2D compact Dirichlet (non-periodic) derivatives" begin
     n, L = 64, 4.0
     c = π / L
@@ -550,7 +549,7 @@ end
         order = log2(e_c / e_f)
         @test lo < order < hi
         @test abs(n_f - 1.0) < 5e-3
-        @test e_f > 0.0                      # the fine run is not exact (no trivial pass)
+        @test e_f > 0.0
     end
 end
 
@@ -634,7 +633,7 @@ end
         e0, e1, dE, mass = ground_state(model)
         @test e1 < e0
         @test dE < 0.03
-        @test abs(mass - 1.0) < 1e-8   # the norm constraint is preserved
+        @test abs(mass - 1.0) < 1e-8
     end
 end
 
@@ -743,7 +742,7 @@ end
     d0 = div_max(n, n.u_hat)
     @test d0 > 10
     SuperfluidDynamics.project!(n, n.u_hat)
-    @test div_max(n, n.u_hat) < 1e-10 * d0  # divergence removed
+    @test div_max(n, n.u_hat) < 1e-10 * d0
     # idempotency: projecting again changes nothing (to roundoff)
     u_before = copy(n.u_hat[1])
     SuperfluidDynamics.project!(n, n.u_hat)
@@ -788,8 +787,6 @@ end
     b = [k̂[1], 0.3, k̂[3]]
     b .-= (sum(b .* k̂)) * k̂
     b ./= sqrt(sum(b .* b))
-    # û = (b - i k̂×b)/2  satisfies  k × û = i|k| û  =>  ω = -|k| u,
-    # hence u × ω = -|k| (u × u) = 0.
     k̂×b = [k̂[2] * b[3] - k̂[3] * b[2],
            k̂[3] * b[1] - k̂[1] * b[3],
            k̂[1] * b[2] - k̂[2] * b[1]]
@@ -869,9 +866,9 @@ end
         @test div_max(n, n.u_hat) < 1e-8 * maximum(abs.(parent(n.u_hat[1])))
     end
     E = SuperfluidDynamics.energy(n)[2]
-    @test E < E0          # viscosity damps the flow
-    @test E > 0.5 * E0    # ... but not by an unphysical amount in 0.8s
-    @test Emax < 1.01 * E0  # no blow-up
+    @test E < E0
+    @test E > 0.5 * E0
+    @test Emax < 1.01 * E0
 end
 
 # Navier-Stokes 2D
@@ -906,7 +903,7 @@ end
     d0 = div_max(n, n.u_hat)
     @test d0 > 1
     SuperfluidDynamics.project!(n, n.u_hat)
-    @test div_max(n, n.u_hat) < 1e-10 * d0  # divergence removed
+    @test div_max(n, n.u_hat) < 1e-10 * d0
     # idempotency: projecting again changes nothing (to roundoff)
     u_before = copy(n.u_hat[1])
     SuperfluidDynamics.project!(n, n.u_hat)
@@ -966,15 +963,14 @@ end
     end
 end
 
-# RK4 order (2D). One vortex mode has ζ ∝ ψ so J(ψ,ζ)=0 (frozen); two superposed modes
-# put the O(Δt⁵) error above roundoff.
+# RK4 order (2D).
 @testset "NS RK4 convergence order 2D" begin
     grid = Grid((32, 24), ((-4, 4), (-5, 5)))
     Lx, Ly = grid.Lx, grid.Ly
     kx1, ky = 2π / Lx, 2π / Ly
     kx2 = 4π / Lx
     X = reshape(vec(grid.x), :, 1); Y = reshape(vec(grid.y), 1, :)
-    # two divergence-free modes superposed (each ∂x ux_i + ∂y uy_i = 0)
+    # two superposed divergence-free modes.
     ux0 = sin.(kx1 * X) .* cos.(ky * Y) + sin.(kx2 * X) .* cos.(ky * Y)
     uy0 = -(kx1 / ky) .* cos.(kx1 * X) .* sin.(ky * Y) -
           (kx2 / ky) .* cos.(kx2 * X) .* sin.(ky * Y)
@@ -1024,9 +1020,9 @@ end
         @test div_max(n, n.u_hat) < 1e-8 * maximum(abs.(parent(n.u_hat[1])))
     end
     E = SuperfluidDynamics.energy(n)[2]
-    @test E < E0          # viscosity damps the flow
-    @test E > 0.5 * E0    # ... but not by an unphysical amount in 0.8s
-    @test Emax < 1.01 * E0  # no blow-up
+    @test E < E0
+    @test E > 0.5 * E0
+    @test Emax < 1.01 * E0
 end
 
 
@@ -1063,13 +1059,12 @@ end
     @test maximum(mag[outer]) > 0.05 * (2 * abs(α) / a)
 end
 
-# A real GP field has u_s = 0; with one-way coupling the normal fluid then evolves
-# as a viscous NS flow.
+# Real GP field, one-way coupling.
 @testset "NSGP real GP field: u_s = 0 and stable one-way NS evolution (2D)" begin
     grid = Grid((48, 36), ((-4, 4), (-5, 5)))
     fgp = Field(grid, ComplexField(); ndims=2)
     fns = Field(grid, ComplexField(); ndims=2)
-    @. fgp.ϕ = 1.0 + 0.5 * exp(-(fgp.x^2 + fgp.y^2))        # real -> u_s = 0
+    @. fgp.ϕ = 1.0 + 0.5 * exp(-(fgp.x^2 + fgp.y^2))
     kx = 2π / grid.Lx; ky = 2π / grid.Ly
     @. fns.ux = sin(ky * fns.y) * cos(kx * fns.x)
     @. fns.uy = -cos(ky * fns.y) * sin(kx * fns.x)
@@ -1152,7 +1147,7 @@ end
 
     SuperfluidDynamics.compute_u_adv_Fns!(n2, n2.phihat, n2.u_hat)
     SuperfluidDynamics.compute_u_adv_Fns!(n3, n3.phihat, n3.u_hat)
-    @test maximum(abs.(real.(parent(n2.fns_phys[1])))) > 1e-6      # non-trivial force
+    @test maximum(abs.(real.(parent(n2.fns_phys[1])))) > 1e-6
     for c in 1:2
         @test close2d(real.(parent(n3.fns_phys[c])), real.(parent(n2.fns_phys[c])))
     end
@@ -1194,7 +1189,7 @@ end
     SuperfluidDynamics.compute_u_adv_Fns!(n, n.phihat, n.u_hat)
     work = sum(c -> sum(real.(parent(n.fns_phys[c])) .* real.(parent(n.w_phys[c]))), 1:3)
     @test maximum(abs.(real.(parent(n.fns_phys[1])))) > 1e-6
-    @test work < 0                                  # friction opposes the counterflow
+    @test work < 0
 
     for _ in 1:4
         SuperfluidDynamics.timeStep!(n)
@@ -1233,9 +1228,9 @@ end
               1e-9 * maximum(abs.(parent(n.un_hat[1])))
     end
     E1 = SuperfluidDynamics.energy(n)[4]
-    @test Pmax < 1e-13 * Pscale                 # total momentum conserved
-    @test E1 < E0                                # friction dissipates
-    @test E1 > 0.3 * E0                          # ... but not unphysically
+    @test Pmax < 1e-13 * Pscale
+    @test E1 < E0
+    @test E1 > 0.3 * E0
 end
 
 # rb = 0, superfluid at rest.
@@ -1258,7 +1253,7 @@ end
     @test maximum(abs.(parent(fn.ux))) > 0.1
 end
 
-# 3D: both steppers stay finite and conserve the total momentum.
+# 3D: both steppers.
 @testset "HVBK 3D evolution finite, momentum-conserving" begin
     grid = Grid((20, 16, 20), ((-3, 3), (-4, 4), (-3, 3)))
     fn = Field(grid, ComplexField(); ndims=3)
@@ -1295,7 +1290,7 @@ end
     function run_argle(uf)
         field = Field(grid, ComplexField())
         r2 = (field.x .- π) .^ 2 .+ (field.y .- π) .^ 2 .+ (field.z .- π) .^ 2
-        field.ϕ .= exp.(-r2 ./ 0.5)   # invariant under x <-> z
+        field.ϕ .= exp.(-r2 ./ 0.5)
         normalize!(field)
         pot = PotentialExternalVelocity(field; uadv_function=uf, α=-4 * cD)
         p = GrossPitaevskiiParameters(; coeffΔ=cD, β=0.0, pot=pot)
@@ -1307,7 +1302,7 @@ end
     end
     rho_x, nx = run_argle(((x, y, z) -> U0 * cos(x), f0, f0))
     rho_z, nz = run_argle((f0, f0, (x, y, z) -> U0 * cos(z)))
-    @test nx ≈ nz rtol = 1e-12          # same problem -> same norm
+    @test nx ≈ nz rtol = 1e-12
     @test relerr(rho_z, permutedims(rho_x, (3, 2, 1))) < 1e-12
     # 2D path.
     g2 = Grid((32, 32), ((0.0, 2π), (0.0, 2π)))
@@ -1356,17 +1351,16 @@ end
         return nb.ωs, f
     end
 
-    # (a) β = 50, 24²: Kohn survives, analytic value. ncv by hand: Arpack stalls at
-    # the automatic size on this operator.
+    # (a) β = 50, 24², ncv by hand.
     ωs, _ = bdg_modes(24, 10.0, 50.0; nev=6, ncv=60)
-    @test !isempty(ωs) && all(ω -> ω > 1e-3, ωs)      # no zero mode leaked
+    @test !isempty(ωs) && all(ω -> ω > 1e-3, ωs)
     kohn = argmin(abs.(ωs .- 1.0))
-    @test abs(ωs[kohn] - 1.0) < 5e-2                   # Kohn survived the filter
+    @test abs(ωs[kohn] - 1.0) < 5e-2
 
-    # (b) vortex, β = 200, 24²: zero mode at ω=0.002, removed structurally.
+    # (b) vortex, β = 200, 24².
     ωv, _ = bdg_modes(24, 10.0, 200.0; vortex=true, nev=6, ncv=60)
-    @test !isempty(ωv) && all(ω -> ω > 0.05, ωv)       # zero mode (ω=0.002) gone
-    @test count(ω -> ω < 2.0, ωv) >= 2                 # physical modes kept
+    @test !isempty(ωv) && all(ω -> ω > 0.05, ωv)
+    @test count(ω -> ω < 2.0, ωv) >= 2
 end
 
 @testset "BdG anisotropic 2D harmonic oscillator: analytic spectrum (2D)" begin
@@ -1496,7 +1490,7 @@ end
                 fgp
             end
             CUDA.synchronize()
-            @test rel(res[2].ϕ, res[1].ϕ) < 1e-10   # NSGP steps on GPU = CPU
+            @test rel(res[2].ϕ, res[1].ϕ) < 1e-10
         end
 
         res = map((Array, CuArray)) do A

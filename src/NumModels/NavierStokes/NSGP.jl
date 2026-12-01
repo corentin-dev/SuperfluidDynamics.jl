@@ -83,12 +83,12 @@ end
     NumModelNSGP(fgp, fns, param, Δt, niter, freqbckp; stepper="RK2Imp")
 
 Coupled GP–NS two-fluid model. `fgp` is the scalar GP field (superfluid
-wavefunction ψ), `fns` the vector NS field (normal-fluid velocity). Both
-must share the same physical grid and a complex array type.
+wavefunction ψ), `fns` the vector NS field (normal-fluid velocity). Both are
+defined on the same physical grid with a complex array type.
 
 The common time step `Δt` is applied with a Runge-Kutta scheme
 (`stepper` ∈ "RK1Imp", "RK2Imp", "RK4Imp"); the NS Laplacian is implicit
-(exact spectral multiplier `exp(-ν Δt |k|²)`), the GP Laplacian explicit.
+(spectral multiplier `exp(-ν Δt |k|²)`), the GP Laplacian explicit.
 Each RK stage evaluates `compute_u_adv_Fns!` (regularised superfluid
 velocity, counterflow, and the three coupling quantities: friction force
 `F_SN`, normal-fluid advection `u_adv = v_slip^cpl`, GP coupling potential
@@ -335,7 +335,7 @@ end
 # shared helpers
 # ---------------------------------------------------------------------
 
-# |k|² closure on the last-pencil spectral grid (scalar broadcast, @. safe).
+# |k|² closure on the last-pencil spectral grid.
 function _kxsq(gridξ)
     if ndims(gridξ) == 3
         return (x, y, z) -> x^2 + y^2 + z^2
@@ -620,8 +620,8 @@ end
 GP (superfluid) increment of the coupled model. `phihat` is the (spectral)
 wavefunction of the current RK stage; `out` (spectral, last-pencil) receives
 `Δψ̂` **including the time step `Δt`** (unlike the NS increment). The coupling
-quantities (`uadv_phys`, `fns_phys`, `gp_phys_c` = V_xm) must have been set by a
-preceding `compute_u_adv_Fns!`.
+quantities (`uadv_phys`, `fns_phys`, `gp_phys_c` = V_xm) are set by a preceding
+`compute_u_adv_Fns!`.
 
 With `η_D = 0` the increment carries the mass-correction `μ`; with `η_D ≠ 0` it
 also carries the dissipation factor `dissip`, the linear term being multiplied by
@@ -704,7 +704,7 @@ Normal-fluid (NS) increment of the coupled model. `uhat` is the (spectral) norma
 (spectral, last-pencil) receives ``P(u×ω + F_SN/ρ_n)`` (dealiased and
 Helmholtz-projected). **The time step is NOT applied here** — it is applied at
 the update together with the implicit viscosity factor. The friction force
-`fns_phys` must have been set by a preceding `compute_u_adv_Fns!`. `uhat` is
+`fns_phys` is set by a preceding `compute_u_adv_Fns!`. `uhat` is
 not modified.
 """
 function calc_nlk_NS_coupled!(n::NumModelNSGP, uhat, out)
@@ -757,7 +757,7 @@ Advance the coupled GP–NS model by one time step `n.Δt` with the Runge-Kutta
 scheme `n.stepper` ("RK1Imp", "RK2Imp" or "RK4Imp"). Each RK stage evaluates
 `compute_u_adv_Fns!` (coupling), `calc_nlk_Lap_GP_coupled!` (GP increment, with
 Δt) and `calc_nlk_NS_coupled!` (NS increment, without Δt). The NS Laplacian is
-implicit via the exact multiplier `exp(-νΔt|k|²)`, the GP Laplacian explicit.
+implicit via the spectral multiplier `exp(-νΔt|k|²)`, the GP Laplacian explicit.
 After the update the normal velocity is Helmholtz-projected and, if
 `param.filter`, the 2/3 rule is applied to both states. The canonical fields
 `fgp.ϕ` and `fns.u` are synchronised.

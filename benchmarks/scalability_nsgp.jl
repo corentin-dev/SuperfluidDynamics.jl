@@ -8,7 +8,7 @@
 # Environment:
 #   NSGP_N      grid size per direction (default 128; use e.g. 64 in 3D)
 #   NSGP_DIM    2 or 3 (default 2)
-#   NSGP_STEPS  number of time steps measured (default 20)
+#   NSGP_STEPS  time steps (default 20)
 
 using MPI
 MPI.Init()

@@ -36,19 +36,10 @@ grid = Grid((N, N, N), ((-2π, 2π), (-2π, 2π), (-2π, 2π)))
 field = Field(grid, ComplexField(); ndims=(MODEL == "ns" ? 3 : 1))
 
 rng = MersenneTwister(12345)
-# Bands sitting between the strictest rank-local cutoff and the global one.
-# The 2/3 bound is (4/9)·min_d kmax_d², and with fftfreq-ordered pencils the
-# "edge" ranks hold only |ξ_d| ≤ ~N/4 — their bound is (4/9)(N/4)², a factor 4
-# below the global (4/9)(N/2)². Modes with 0.20N < |k| < 0.33N are therefore
-# kept by some ranks and deleted by others — if the bound is rank-local.
-#
-# Read the GP `filter=:solution` rows with care: the bound compares the SUM
-# |ξ|² = ξx²+ξy²+ξz², and with this box and these bands the whole seed sits above
-# the GLOBAL bound, so the first projection annihilates the state at any rank
-# count — the ranks then agree trivially. A discriminating seed needs
-# |ξ|² < ξmax on the sum while still exceeding an edge rank's local bound.
-# (The NS projection removes any divergence at the first step: what the probe
-# measures is the spectral support of the seed, not its polarisation.)
+# Bands between a rank-local cutoff and the global one: with fftfreq-ordered
+# pencils the edge ranks hold only |ξ_d| ≤ ~N/4, so their bound is
+# (4/9)(N/4)² against the global (4/9)(N/2)². Modes with 0.20N < |k| < 0.33N
+# fall between the two.
 fracs = [(0.16, 0.16, 0.08), (0.25, 0.08, 0.04), (0.04, 0.25, 0.08),
          (0.08, 0.04, 0.25), (0.20, 0.20, 0.08), (0.30, 0.12, 0.06)]
 # Field allocates undef data: zero the evolving arrays before accumulating.
@@ -57,7 +48,7 @@ if MODEL == "ns"
 else
     fill!(parent(field.ϕ), 0.0)
 end
-# identical seeded values for both models; the velocity field just has u-parts
+# same seeded values for both models
 for (f1, f2, f3) in fracs
     k1, k2, k3 = max(1, round(Int, f1 * N)), max(1, round(Int, f2 * N)), max(1, round(Int, f3 * N))
     ph = 0.4 + 0.3 * rand(rng)
@@ -78,17 +69,14 @@ model = if MODEL == "ns"
     NumModelRK4Imp(field, NavierStokesParameters(; ν=0.0), 0.01, 1, 1)
 elseif MODEL == "gp"
     # NumModelGPRK is a damped (gradient-flow) solver that dealiases the
-    # solution after every step — the GP site of the rank-local bound. Keep
-    # the damping gentle (small β, small dt) so the observable stays O(1)
-    # over the few steps of the probe.
+    # solution after every step. Keep the damping gentle (small β, small dt).
     param = GrossPitaevskiiParameters(; coeffΔ=-0.5, β=1.0,
                                       pot=PotentialZero(field))
     NumModelGPRK(field, param, 1e-4, 1, 1; filter=FILTER)
 else
     error("RANKINV_MODEL must be ns or gp")
 end
-# NS dealiases its nonlinear term unconditionally, so only the explicit GP solver
-# can be run without the filter: GP with filter=:none is the round-off baseline.
+# NS dealiases its nonlinear term; only the GP model has a filter switch.
 if FILTER !== :product && !isdefined(model, :filter)
     error("RANKINV_FILTER other than :product needs a model with a `filter` " *
           "field (only RANKINV_MODEL=gp supports it)")

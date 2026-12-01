@@ -31,7 +31,7 @@ Parameters:
 - `istep`: an integer representing the current `istep` value (default: `0`),
 - `Δt` : a real representing the time step value (default: `1.`).
 
-The HDF5 handles parallel files through a `PencilArray`.
+The file I/O goes through a `PencilArray`.
 
 ```jldoctest
 julia> writer = WriterSave(field);
@@ -104,7 +104,7 @@ Parameters:
 - `istep`: an integer representing the current `istep` value (default: `0`),
 - `Δt` : a real representing the time step value (default: `1.`).
 
-The HDF5 handles parallel files through a `PencilArray`.
+The file I/O goes through a `PencilArray`.
 
 ```jldoctest
 julia> writer = WriterSave(field);

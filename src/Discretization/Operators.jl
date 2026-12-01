@@ -39,7 +39,7 @@ end
     dealias2!(u_hat, ξx, ξy, ξmax)
 
 2/3-rule dealiasing for a 2-component (2D) spectral velocity field `u_hat`
-(`ξmax` must be the global bound from `ξmax_global`).
+(`ξmax` from `ξmax_global`).
 """
 function dealias2!(u_hat, ξx, ξy, ξmax)
     @. u_hat[1] *= (ξx^2 + ξy^2) < ξmax

@@ -42,8 +42,7 @@ println("rank $rank/$nranks bdg[2]: solveur revenu"); flush(stdout)
 MPI.Barrier(comm)
 println("rank $rank/$nranks bdg[3]: barrière passée"); flush(stdout)
 
-# Rank 0 checks against the analytic spectrum; other ranks report their own
-# values, so a rank-dependent answer proves the eigensolve was rank-local.
+# Rank 0 compares against the analytic spectrum; each rank reports its own values.
 expected = [ωx, ωy, 2ωx]
 got = length(model.ωs) >= length(expected) ? model.ωs[1:length(expected)] : model.ωs
 err = isempty(got) ? Inf : maximum(abs.(got .- expected))

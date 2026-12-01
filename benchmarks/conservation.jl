@@ -30,9 +30,8 @@ elseif MODEL == "hvbk"
     grid = Grid((N, N, N), ((-2π, 2π), (-2π, 2π), (-2π, 2π)))
     fn_ = Field(grid, ComplexField(); ndims=3)
     fs_ = Field(grid, ComplexField(); ndims=3)
-    # taylor_green! is divergence-free by construction (package kernel); the
-    # superfluid counter-flow is a scaled copy, so both fields survive the
-    # spectral projection (no spurious initial energy drop).
+    # A divergence-free Taylor-Green normal fluid and a scaled counter-flow
+    # superfluid.
     taylor_green!(fn_, fn_.x, fn_.y, fn_.z)
     @. fs_.ux = -0.7 * fn_.ux
     @. fs_.uy = -0.7 * fn_.uy
@@ -43,9 +42,7 @@ elseif MODEL == "hvbk"
     inv0 = (energy(model)[4], nothing)
 elseif MODEL == "nsgp"
     # 2D setup of the NSGP_2D example: regularised vortex + Taylor-Green.
-    # NSGP_DIM=3 runs the same state, invariant along z (the 3D branch of the
-    # friction force is then the one being applied, and the 2D/3D agreement is
-    # established separately in test/runtests.jl).
+    # NSGP_DIM=3 runs a z-invariant state (the 3D branch of the friction force).
     dt = 0.002
     DIM = parse(Int, get(ENV, "NSGP_DIM", "2"))
     NZ = parse(Int, get(ENV, "NSGP_NZ", "32"))
@@ -85,8 +82,7 @@ else
     error("MODEL must be ns or gp")
 end
 
-# the NSGP 2D and 3D runs are different measurements of the same MODEL: tag
-# the dimension into the header so the collector keeps them apart
+# tag the model dimension into the header
 dimtag = (MODEL == "nsgp" && @isdefined(DIM)) ? string("-d", DIM) : ""
 @printf("conservation: model=%s%s N=%d steps=%d dt=%g E0=%.10e\n",
         MODEL, dimtag, N, STEPS, dt, inv0[1])

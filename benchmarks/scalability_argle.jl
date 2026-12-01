@@ -3,15 +3,14 @@
 # benchmark (the real-time stage is timed by scalability_gp.jl).
 #
 # Configuration: ABC velocity (0.9, 1.0, 1.1)/sqrt(3), alpha=0.05, beta=40,
-# box (0,2pi)^3, dtau=0.004. Reports a pseudo-step rate plus
-# core_s_per_point_iter for comparison against published rates.
+# box (0,2pi)^3, dtau=0.004.
 #
 # Run on one node:
 #   mpiexec -n 8 julia --project=. -t1 -O3 benchmarks/scalability_argle.jl
 #
 # Environment:
 #   ARGLE_N      grid size per direction (default 128)
-#   ARGLE_STEPS  pseudo-steps measured (default 20)
+#   ARGLE_STEPS  pseudo-steps (default 20)
 
 using MPI
 MPI.Init()
@@ -32,7 +31,7 @@ const A, B, C = 0.9 / sqrt(3), 1.0 / sqrt(3), 1.1 / sqrt(3)
 grid = Grid((N, N, N), ((0.0, 2π), (0.0, 2π), (0.0, 2π)))
 field = Field(grid, ComplexField())
 
-# ABC velocity, exactly as the supplier's harness abc_velocity (run_case.jl).
+# ABC velocity.
 vx(x, y, z) = sum(B * cos(k * y) + C * sin(k * z) for k in (1, 2))
 vy(x, y, z) = sum(C * cos(k * z) + A * sin(k * x) for k in (1, 2))
 vz(x, y, z) = sum(A * cos(k * x) + B * sin(k * y) for k in (1, 2))
@@ -40,10 +39,8 @@ vz(x, y, z) = sum(A * cos(k * x) + B * sin(k * y) for k in (1, 2))
 pot = PotentialExternalVelocity(field; uadv_function=(vx, vy, vz), α=4α * β)
 param = GrossPitaevskiiParameters(; coeffΔ=-α, β=β, pot=pot)
 
-# Initial state: eq. (82)-(83) of the paper, same expression as the harness
-# abc_psi0 but written on the LOCAL coordinates (field.x/y/z are the local
-# views, so this also works with the distributed pencil layout; the harness is
-# single-rank only — need_single_rank("qt") — and indexes full axes).
+# Initial state: eq. (82)-(83) of the paper, written on the LOCAL coordinates
+# (field.x/y/z are the local views).
 X, Y, Z = field.x, field.y, field.z
 ϕ = field.ϕ
 ϕ .= one(ComplexF64)

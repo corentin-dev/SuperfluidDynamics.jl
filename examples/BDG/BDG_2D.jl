@@ -66,8 +66,8 @@ param = BdGParameters(coeffΔ=-0.5, β=0.0, pot=pot, Ω=0.0)
 
 model = NumModelBdG(field, param, 1, 1; nev=3)
 
-# The eigensystem is computed in one (trivial) `timeStep!` call. `solve!` works
-# through the standard driver too:
+# The eigensystem is computed in one `timeStep!` call; the standard driver can
+# also run it:
 
 res = solve!(model; plot=false)
 res[end]

@@ -247,10 +247,9 @@ end
 # the right-hand side, so they are precomputed in `CompactAxis` and reused on
 # every call.
 #
-# The derivative axis is always the leading (local) dimension, so the kernels
-# loop over the remaining index (axes(a_in, 2) for 2D, or a nested pair for 3D)
-# and solve each line independently. For `y`/`z` the field is first transposed
-# so that the target axis becomes the leading one.
+# The kernels loop over the remaining index (axes(a_in, 2) for 2D, or a nested
+# pair for 3D) and solve each line independently; `y`/`z` are transposed so that
+# the target axis is the leading one.
 
 function compact1line!(a_out, a_in, n, c::CompactAxis)
     a, b = c.a, c.b

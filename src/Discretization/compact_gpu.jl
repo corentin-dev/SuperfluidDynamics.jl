@@ -11,8 +11,6 @@
 # transposes that bring the derivative axis to the front, mirroring the CPU
 # dispatch in `derivatives.jl`.
 #
-# Real and complex fields both work here.
-#
 # This file is included from `Plans.jl` inside `try using CUDA ... catch
 # CUDA = nothing end`: when CUDA cannot be loaded, none of it is defined and
 # the compact plan does not offer the GPU kernel backend.

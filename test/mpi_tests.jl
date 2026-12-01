@@ -69,7 +69,7 @@ end
     pot = PotentialQuadratic(field; γx=ωx, γy=ωy^2)
     param = BdGParameters(coeffΔ=-0.5, β=0.0, pot=pot, Ω=0.0)
     n = NumModelBdG(field, param, 1, 1; nev=3)
-    SuperfluidDynamics.timeStep!(n)       # must neither hang nor error
+    SuperfluidDynamics.timeStep!(n)
     @test n.mu ≈ (ωx + ωy) / 2 atol = 1e-3
     @test length(n.ωs) == 3
     @test all(abs.(n.ωs .- [ωx, ωy, 2ωx]) .< 1e-3)

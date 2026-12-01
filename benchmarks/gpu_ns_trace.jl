@@ -1,6 +1,4 @@
-# Full-backtrace reproduction of the NS-on-GPU failure seen by gpu_mpi.jl:
-# one NumModelRK4Imp step on a CuArray field, error printed with its stack
-# trace (gpu_mpi.jl truncates the message to keep its log compact).
+# One NumModelRK4Imp step on a CuArray field, with the full error backtrace.
 #   julia --project=. -t1 -O3 benchmarks/gpu_ns_trace.jl
 using SuperfluidDynamics
 using CUDA

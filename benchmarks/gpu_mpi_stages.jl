@@ -1,6 +1,5 @@
-# Staged probe: where exactly does GPU + MPI break? Each stage prints a marker
-# before running, so the last marker in the log localises the fault. Controls
-# (CPU at the same stage) separate "MPI decomposition" from "CUDA arrays".
+# Staged GPU + MPI probe: each stage prints a marker before running, so the
+# last marker in the log shows where execution stopped.
 #
 #   GPU_MPI_CPU=1  mpiexec -n 2 julia --project=. -t1 -O3 benchmarks/gpu_mpi_stages.jl
 #   mpiexec -n 2 julia --project=. -t1 -O3 benchmarks/gpu_mpi_stages.jl

@@ -22,9 +22,6 @@
 # solve, by identifying it with the known vector (psi0, psi0*): the positive-
 # symplectic-norm member of each omega <-> -omega pair is kept, except when its
 # overlap with (psi0, psi0*) is large (in which case it is the zero mode, not a
-# physical excitation). This structure-based rejection stays robust even when
-# psi0 is not an exact eigenstate of the discrete operator, in which case the
-# zero mode appears as a small-residual pair at omega ≈ ±eps.
 
 using LinearMaps
 import Arpack
@@ -209,9 +206,8 @@ end
 Apply the matrix-free BdG operator to `(u, v)`, storing the result in
 `out = (Hu - Kv, K*u - Hv)` (two arrays with the layout of `f.ϕ`).
 
-`H` is applied through the package's derivative machinery, so the bounded
-(Dirichlet/Neumann) compact schemes are supported exactly like the periodic
-ones.
+`H` is applied through the package's derivative machinery
+(`computeDerivatives!`).
 """
 function bdg_apply!(n::NumModelBdG, out, u, v)
     ψ = n.f.ϕ

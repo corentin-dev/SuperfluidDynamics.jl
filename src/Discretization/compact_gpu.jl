@@ -191,8 +191,7 @@ end
 """$(TYPEDSIGNATURES)
 
 Build the device-side compact multipliers for one axis by reusing the CPU
-[`compact_setup`](@ref) (guaranteeing identical coefficients) and uploading
-the banded vectors to the GPU.
+[`compact_setup`](@ref) and uploading the banded vectors to the GPU.
 """
 function compact_setup_gpu(n::Int, Δ::Real, order::Int)
     c = compact_setup(n, Δ, order)
@@ -449,8 +448,8 @@ end
 """$(TYPEDSIGNATURES)
 
 Build the device-side non-periodic (Dirichlet) compact multipliers for one axis
-by reusing the CPU [`compact_setup_np`](@ref) (identical coefficients) and
-uploading the banded vectors to the GPU.
+by reusing the CPU [`compact_setup_np`](@ref) and uploading the banded vectors
+to the GPU.
 """
 function compact_setup_np_gpu(n::Int, Δ::Real, order::Int)
     c = compact_setup_np(n, Δ, order)
@@ -509,8 +508,8 @@ end
 """$(TYPEDSIGNATURES)
 
 Build the device-side non-periodic (Neumann) compact multipliers for one axis
-by reusing the CPU [`compact_setup_neu`](@ref) (identical coefficients) and
-uploading the banded vectors to the GPU.
+by reusing the CPU [`compact_setup_neu`](@ref) and uploading the banded vectors
+to the GPU.
 """
 function compact_setup_neu_gpu(n::Int, Δ::Real, order::Int)
     c = compact_setup_neu(n, Δ, order)

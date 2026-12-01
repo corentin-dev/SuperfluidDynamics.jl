@@ -4,35 +4,18 @@ stages:
   - deploy
 
 variables:
-  # CI image: built by the build-image job, tagged per commit. The image bakes
-  # in Julia 1.12.7, the project dependencies (precompiled) and the doc stack,
-  # so the jobs below only pay for a fast Pkg.instantiate() against the warm
-  # ~/.julia cache instead of ~10 minutes of setup.
   CI_IMAGE: $CI_REGISTRY_IMAGE/ci
 
-# Builds (or re-tags) the CI image with buildah (daemonless; the
-# quay.io/buildah/stable job image carries buildah+skopeo, so no apt install
-# - which would otherwise break on the runner's read-only /etc).
-# A full build only happens when Dockerfile/Project.toml/Manifest.toml
-# change (content hash); otherwise the existing image is re-tagged for this
-# commit (pull + tag + push, a few seconds). The other jobs always reference
-# $CI_IMAGE:sha-$CI_COMMIT_SHORT_SHA. Manual (opt-in) in merge requests.
 build-image:
   stage: build
   image: quay.io/buildah/stable:latest
   variables:
-    # chroot isolation: no user namespaces / no privileges needed (rootful).
     BUILDAH_ISOLATION: chroot
   rules:
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
       when: manual
     - when: on_success
   script:
-    # The runner may mount /etc read-only: keep the containers-tooling config
-    # in the (writable) project directory and point buildah at it through the
-    # standard environment variables. The registry is marked insecure: it is
-    # signed by an internal CA the job image does not trust (standard on-prem
-    # workaround); storage is vfs under the project directory.
     - |
       mkdir -p containers
       printf 'unqualified-search-registries = ["docker.io"]\n\n[[registry]]\n  location = "%s"\n  insecure = true\n' "$CI_REGISTRY" > containers/registries.conf
@@ -40,15 +23,9 @@ build-image:
       export CONTAINERS_REGISTRIES_CONF="$CI_PROJECT_DIR/containers/registries.conf"
       export CONTAINERS_STORAGE_CONF="$CI_PROJECT_DIR/containers/storage.conf"
     - export TAG="sha-$CI_COMMIT_SHORT_SHA"
-    # Content hash of the image inputs (no git needed): unchanged inputs
-    # re-tag the existing image instead of rebuilding.
     - export FILEHASH=$(cat Dockerfile Project.toml Manifest.toml | sha256sum | cut -d" " -f1)
     - echo "$CI_REGISTRY_PASSWORD" | buildah login -u "$CI_REGISTRY_USER" --password-stdin "$CI_REGISTRY"
     - |
-      # Flags used in this runner's pod (same as the existing in-house
-      # buildah jobs): vfs storage as a flag, seccomp unconfined (the pod's
-      # seccomp profile can otherwise block syscalls needed for the chroot
-      # build), docker image format.
       STORAGE="--storage-driver vfs"
       if buildah pull $STORAGE "$CI_IMAGE:sha-$FILEHASH" >/dev/null 2>&1; then
         echo "CI image inputs unchanged -> re-tag the existing image"
@@ -68,15 +45,8 @@ test:
   stage: test
   needs: [build-image]
   before_script:
-    # Git refuses operations on checkouts it does not "own" (recent git);
-    # $(pwd) keeps this namespace-independent.
     - git config --global --add safe.directory "$(pwd)"
   script:
-    # Deps are already installed + precompiled in the image, so there is
-    # nothing to instantiate here. Test dependencies (Test) are declared in
-    # [extras]/[targets] of Project.toml, which also makes
-    # `Pkg.test("SuperfluidDynamics")` (i.e. `]test` from a registry install)
-    # work from the root environment.
     - julia -e 'using Pkg; Pkg.activate("."); Pkg.instantiate()'
     - julia --project=. test/runtests.jl
     - julia --project=. -e 'using Pkg; Pkg.test()'
@@ -84,11 +54,6 @@ test:
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
 
-# [compat] announces julia = "1.10": the floor must be tested, not assumed.
-# The baked image carries 1.12 only, so this job downloads the official 1.10
-# channel binary and resolves dependencies for it (the committed Manifest is
-# resolved under 1.12; deleting it lets Pkg pick versions whose own julia
-# compat admits 1.10 — which is what a 1.10 user gets from the registry).
 test-1.10:
   image: $CI_REGISTRY_IMAGE/ci:sha-$CI_COMMIT_SHORT_SHA
   stage: test
@@ -98,10 +63,6 @@ test-1.10:
   before_script:
     - git config --global --add safe.directory "$(pwd)"
   script:
-    # 1.10.12 = the patch level the measurement machine runs and where the
-    # suite is green (sd-test1.10-6460); 1.10.9 carries a code-loading bug
-    # that breaks GPUCompiler precompilation (CI trace: "Missing Julia object
-    # for global").
     - test -x "$J110/bin/julia" || (wget -q https://julialang-s3.julialang.org/bin/linux/x64/1.10/julia-1.10.12-linux-x86_64.tar.gz && tar -xzf julia-1.10.12-linux-x86_64.tar.gz -C /opt/ && ln -s /opt/julia-1.10.12 "$J110")
     - rm -f Manifest.toml
     - $J110/bin/julia --project=. -e 'using Pkg; Pkg.resolve(); Pkg.instantiate()'
@@ -116,13 +77,8 @@ pages:
   needs: [build-image]
   before_script:
     - git config --global --add safe.directory "$(pwd)"
-    # Materialise the doc checkpoints (docs/save/*.h5, git-LFS): the runner
-    # checkout may leave 131-byte LFS pointers, which would break the example
-    # restart-from-checkpoint (read!) and force a full recompute.
     - git lfs install && git lfs pull
   script:
-    # Documentation stack (already cached/precompiled in the image).
-    # Doc stack ships precompiled in the image; this is an idempotency guard.
     - julia -e 'using Pkg; Pkg.activate("."); Pkg.instantiate(); Pkg.add(["Documenter","Literate","WGLMakie","JSServe","CairoMakie"]); Pkg.status()'
     - julia --project --color=yes docs/make.jl
     - echo "clean directory"

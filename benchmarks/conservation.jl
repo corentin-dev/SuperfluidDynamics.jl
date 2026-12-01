@@ -1,20 +1,11 @@
 # Conservation check: long inviscid/nondissipative runs, drift of invariants.
-# Answers "does the integrator hold what it should hold" — for the paper's
-# validation section. One model per run, selected by MODEL=ns|gp|hvbk|nsgp.
+# One model per run, selected by MODEL=ns|gp|hvbk|nsgp.
 #
 #   MODEL=ns N=96  STEPS=2000 julia --project=. -t8 -O3 benchmarks/conservation.jl
 #   MODEL=gp N=128 STEPS=2000 julia --project=. -t8 -O3 benchmarks/conservation.jl
 #   MODEL=hvbk N=64 STEPS=2000 julia --project=. -t8 -O3 benchmarks/conservation.jl
 #
-# Expected behaviour (dt is fixed per model below):
-#   ns (inviscid Taylor-Green, RK4): kinetic energy constant to ~1e-8 over the
-#     run (no explicit dissipation; drift is integration error).
-#   gp (Strang-2, defocusing): norm to machine precision by construction;
-#     energy oscillates with bounded amplitude ~O(dt^2), no linear drift.
-#   hvbk (two-fluid, nu>0): energy is NOT conserved (mutual friction + normal
-#     viscosity dissipate); the check is monotone decay and no blow-up/NaN.
-#   nsgp (2D two-fluid, nu>0): same expectation as hvbk (monotone decay of the
-#     reported kinetic energy, no NaN).
+# Environment: N, STEPS, CHECKPOINT.
 # Prints one line per CHECKPOINT fraction of E/E0 and N/N0, so drift and
 # oscillation are distinguishable from the log.
 

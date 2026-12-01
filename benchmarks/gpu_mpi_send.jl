@@ -1,11 +1,8 @@
-# Decisive test for the GPU+MPI fault: does MPI accept device pointers
-# (CUDA-aware MPI)? The pencil transposes inside Plan/FFT exchange PencilArrays
-# between ranks; if those buffers live on the GPU and the MPI build is not
-# CUDA-aware, the exchange faults — exactly where the staged probe dies.
-#
-# Structured so a failure on one rank cannot hang the other: the buffer
-# construction (where MPI.jl rejects unsupported array types) is tested and
-# synchronised BEFORE any blocking point-to-point call.
+# MPI device-pointer probe: whether MPI accepts device buffers (CUDA-aware MPI).
+# The pencil transposes inside Plan/FFT exchange PencilArrays between ranks; this
+# checks buffer construction and a point-to-point exchange. Structured so a
+# failure on one rank cannot hang the other: the buffer construction is tested
+# and synchronised BEFORE any blocking point-to-point call.
 #
 #   mpiexec -n 2 julia --project=. -t1 -O3 benchmarks/gpu_mpi_send.jl
 

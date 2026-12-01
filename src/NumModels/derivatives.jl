@@ -378,9 +378,8 @@ end
 # (`CompactAxisNP`). Same structure as the periodic kernels, but the two end
 # rows use one-sided stencils and the adjacent rows are relaxed (see
 # `compact_setup_np`), and the solve is a plain tridiagonal Thomas (no cyclic
-# correction). This is what makes mixed axes (e.g. x periodic, y bounded) work:
-# the plan dispatch calls `compact1line!(…, p.ax)` and Julia picks the periodic
-# or NP method from the type of `p.ax`.
+# correction). The per-axis type selects the method: `compact1line!(…, p.ax)`
+# uses the periodic or NP kernel.
 
 function compact1line!(a_out, a_in, n, c::CompactAxisNP)
     a, b = c.a, c.b
@@ -765,8 +764,8 @@ end
 # These dispatch on the PlanCompactGPU* plan types. The kernel solves the
 # periodic compact relation along the leading dimension of a raw CuArray
 # (one thread per line); the y/z directions are handled with PencilArray
-# transposes that bring the derivative axis to the front, exactly like the
-# CPU compact dispatch. Scratch buffers are preallocated in the plan.
+# transposes that bring the derivative axis to the front, as in the CPU
+# compact dispatch. Scratch buffers are preallocated in the plan.
 # ==========================================================================
 
 ## 2D

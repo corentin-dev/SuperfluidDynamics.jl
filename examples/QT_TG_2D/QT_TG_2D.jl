@@ -129,7 +129,7 @@ nummodel_insta = NumModelSplit2(field_insta, param_insta, Δt_insta, niter_insta
 res_insta = solve!(nummodel_insta; istart=niter, plot=false);
 res_insta[end]
 
-# Total energy should be (almost) constant in this case:
+# We plot the total energy:
 
 lines([l[2] for l in res_insta], [l[6] for l in res_insta])
 

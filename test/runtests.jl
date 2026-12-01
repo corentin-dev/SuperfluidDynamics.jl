@@ -4,8 +4,7 @@ using PencilArrays: localgrid
 
 relerr(a, b) = abs(maximum(abs.(a .- b))) / abs(maximum(abs.(b)))
 
-# FFT is spectral (exact on resolved modes); FD is 6th order, so the bound is loose
-# but catches factor-2 and layout errors.
+# Tolerances for the derivative comparisons.
 const TOL_FFT = 1e-10
 const TOL_FD  = 1e-3
 
@@ -346,8 +345,7 @@ end
     @test relerr(parent(gf.ddz), cos.(c * X) .* cos.(c * Y) .* (-c^2 * cos.(c * Z))) < TOL_FD
 end
 
-# Odd grid sizes: pins index arithmetic (spectral layout, tridiagonal solves, mirror
-# closure) against an odd point count.
+# Odd grid sizes.
 @testset "derivatives on odd grid sizes (FFT, FD, compact: periodic/Dirichlet/Neumann)" begin
     for n in (29, 31, 33)
         field = Field(Grid((n, n), ((-12, 12), (-12, 12))), ComplexField())
@@ -522,7 +520,7 @@ end
     end
 end
 
-# Linear case (β = V = Ω = 0): ψ̂(t) = exp(i·coeffΔ·k²·t) ψ̂(0), an exact phase rotation.
+# Linear case (β = V = Ω = 0): ψ̂(t) = exp(i·coeffΔ·k²·t) ψ̂(0).
 @testset "GP explicit RK: plane-wave order and norm preservation (2D)" begin
     grid = Grid((32, 32), ((-2π, 2π), (-2π, 2π)))
     coeffΔ = -0.5
@@ -556,7 +554,7 @@ end
     end
 end
 
-# Nonlinear (β > 0): ∫|ψ|² is conserved by GP, so the integrator must preserve it.
+# Nonlinear case (β > 0): mass conservation.
 @testset "GP explicit RK: nonlinear mass conservation (2D)" begin
     grid = Grid((32, 32), ((-2π, 2π), (-2π, 2π)))
     function mass_rel(stepper, dt, T, β)
@@ -603,7 +601,7 @@ end
     os, ss = order(:solution)
     @test 3.8 < op < 4.2
     @test os < 2.0
-    @test dist(sp, ss) > 1e-4          # the two placements really differ: guards a vacuous pass
+    @test dist(sp, ss) > 1e-4
     fbad = Field(grid, ComplexField())
     @test_throws ArgumentError NumModelGPRK(fbad,
                                             GrossPitaevskiiParameters(coeffΔ=-0.5, β=20.0,
@@ -611,8 +609,7 @@ end
                                             1e-3, 1, 1; filter=:kmax)
 end
 
-# Thomas-Fermi, V = (x² + y²)/2: μ_TF = √(β/π), E_TF = 2 μ_TF / 3; the gap with the
-# numerical state is the kinetic correction TF drops.
+# Thomas-Fermi ground state, V = (x² + y²)/2.
 @testset "GP imaginary time: Thomas-Fermi ground state (2D)" begin
     function ground_state(model; N=48, L=10.0, β=400.0, Δt=0.02, niter=1500)
         grid = Grid((N, N), ((-L, L), (-L, L)))
@@ -781,7 +778,7 @@ end
     end
 end
 
-# Beltrami mode: u×ω = 0 identically, so u(t) = u(0) exp(-ν|k|²t) is exact here.
+# Beltrami mode (u×ω = 0).
 @testset "NS Beltrami exact decay" begin
     grid = Grid((32, 24, 40), ((-4, 4), (-5, 5), (-6, 6)))
     Lx, Ly, Lz = grid.Lx, grid.Ly, grid.Lz
@@ -856,7 +853,7 @@ end
     @test 3.8 < o2 < 4.2
 end
 
-# Taylor-Green: energy decays (dE/dt ≤ 0), divergence at roundoff, no blow-up.
+# Taylor-Green evolution.
 @testset "NS Taylor-Green time integration" begin
     grid = Grid((32, 24, 40), ((-4, 4), (-5, 5), (-6, 6)))
     field = Field(grid, ComplexField(); ndims=3)
@@ -869,7 +866,6 @@ end
         SuperfluidDynamics.timeStep!(n)
         E = SuperfluidDynamics.energy(n)[2]
         Emax = max(Emax, E)
-        # divergence of the *current* u_hat (kept by timeStep!) stays ~0
         @test div_max(n, n.u_hat) < 1e-8 * maximum(abs.(parent(n.u_hat[1])))
     end
     E = SuperfluidDynamics.energy(n)[2]
@@ -918,7 +914,7 @@ end
           1e-12 * maximum(abs.(parent(u_before)))
 end
 
-# taylor_green! (2D): periodic and exactly divergence-free
+# taylor_green! (2D).
 @testset "NS taylor_green initialisation 2D" begin
     grid = Grid((32, 24), ((-4, 4), (-5, 5)))
     field = Field(grid, ComplexField(); ndims=2)
@@ -946,7 +942,7 @@ end
     end
 end
 
-# 2D shear u = (U0 sin(ky y), 0): P(u × ω)=0, so u(t)=u(0)·e^{-νky²t} is exact here.
+# 2D shear flow.
 @testset "NS 2D shear-flow exact decay" begin
     grid = Grid((32, 24), ((-4, 4), (-5, 5)))
     Ly = grid.Ly
@@ -966,7 +962,6 @@ end
         decay = exp(-ν * ky^2 * Nsteps * Δt)
         err = maximum(abs.(parent(field.ux) .- decay * u0)) / maximum(abs.(u0))
         @test err < 1e-8
-        # the y-component must stay ~ 0
         @test maximum(abs.(parent(field.uy))) < 1e-8
     end
 end
@@ -1006,7 +1001,6 @@ end
     function nrm_err(e)
         sqrt(sum(abs.(e[1] .- ref[1]).^2) + sum(abs.(e[2] .- ref[2]).^2))
     end
-    # the flow must actually evolve (nonlinear, ν=0): not a frozen vortex
     @test maximum(abs.(ref[1] .- A * ux0)) > 1e-3
     o1 = log(nrm_err(e1) / nrm_err(e2)) / log(2)
     o2 = log(nrm_err(e2) / nrm_err(e3)) / log(2)
@@ -1014,7 +1008,7 @@ end
     @test 3.8 < o2 < 4.2
 end
 
-# Taylor-Green (2D): energy decays (dE/dt ≤ 0), divergence at roundoff, no blow-up.
+# Taylor-Green evolution (2D).
 @testset "NS Taylor-Green time integration 2D" begin
     grid = Grid((32, 24), ((-4, 4), (-5, 5)))
     field = Field(grid, ComplexField(); ndims=2)
@@ -1027,7 +1021,6 @@ end
         SuperfluidDynamics.timeStep!(n)
         E = SuperfluidDynamics.energy(n)[2]
         Emax = max(Emax, E)
-        # divergence of the *current* u_hat (kept by timeStep!) stays ~0
         @test div_max(n, n.u_hat) < 1e-8 * maximum(abs.(parent(n.u_hat[1])))
     end
     E = SuperfluidDynamics.energy(n)[2]
@@ -1038,7 +1031,7 @@ end
 
 
 # Regularised vortex ψ = A(r) e^{iθ}, A(r) = r/√(r²+a²):
-# u_s = 2|alpha| r/(r²+a²) e_theta — validates compute_u_adv_Fns!.
+# u_s = 2|alpha| r/(r²+a²) e_theta.
 @testset "NSGP regularised vortex superfluid velocity (2D)" begin
     grid = Grid((64, 64), ((-8, 8), (-8, 8)))
     fgp = Field(grid, ComplexField(); ndims=2)
@@ -1228,7 +1221,7 @@ end
     n = NumModelHVBK(fn, fs, p, 0.01, 40, 1; stepper="RK2")
     mom() = [p.ρn * real(sum(parent(fn.u[c]))) + p.ρs * real(sum(parent(fs.u[c]))) for c in 1:2]
     P0 = mom()
-    # natural momentum scale (the conserved k=0 mode is ~0, so normalise by this)
+    # natural momentum scale
     Pscale = (grid.n[1] * grid.Δx * grid.Δy) * (maximum(abs.(parent(fn.ux))) + maximum(abs.(parent(fs.ux))))
     E0 = SuperfluidDynamics.energy(n)[4]
     Pmax = 0.0
@@ -1245,7 +1238,7 @@ end
     @test E1 > 0.3 * E0                          # ... but not unphysically
 end
 
-# rb = 0 with the superfluid at rest: nothing drives it, so it stays at rest.
+# rb = 0, superfluid at rest.
 @testset "HVBK zero-friction: rest superfluid stays at rest (2D)" begin
     grid = Grid((48, 36), ((-4, 4), (-5, 5)))
     fn = Field(grid, ComplexField(); ndims=2)
@@ -1316,7 +1309,7 @@ end
     rho_z, nz = run_argle((f0, f0, (x, y, z) -> U0 * cos(z)))
     @test nx ≈ nz rtol = 1e-12          # same problem -> same norm
     @test relerr(rho_z, permutedims(rho_x, (3, 2, 1))) < 1e-12
-    # 2D path must keep working (uadvz is undefined there by construction)
+    # 2D path.
     g2 = Grid((32, 32), ((0.0, 2π), (0.0, 2π)))
     f2 = Field(g2, ComplexField())
     f2.ϕ .= exp.(-((g2.x .- π) .^ 2 .+ (g2.y .- π) .^ 2) ./ 0.5)
@@ -1455,8 +1448,7 @@ end
     end
 end
 
-# Dealiasing bound: on one rank local == global, so this pins its DEFINITION
-# (rank-count: scalability_rankinv.jl).
+# Dealiasing bound on one rank.
 @testset "ξmax_global is the (4/9)-rule bound of the FULL grid" begin
     for dims in ((48, 48), (48, 48, 48))
         g = Grid(dims, ntuple(_ -> (-2π, 2π), length(dims)))

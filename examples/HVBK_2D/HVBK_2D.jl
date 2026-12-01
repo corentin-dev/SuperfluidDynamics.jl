@@ -84,12 +84,11 @@ heatmap(grid.x, grid.y, vorticity(model, model.fs, model.us_hat, model.tmp_hat, 
 
 # ## Time integration
 
-# Solve with [`solve!`](@ref). The mutual friction relaxes the relative velocity
-# toward zero while the normal viscosity dissipates the normal vorticity:
+# Solve with [`solve!`](@ref):
 
 res = solve!(model; plot=false)
 
-# After $t = 4$ the two vorticities have evolved; we plot the final state:
+# We plot the final state:
 
 # Final normal-fluid vorticity:
 

@@ -1,13 +1,11 @@
-# Non-regression proof for a comment/docstring-ONLY cut.
+# AST comparison for a comment/docstring-only edit.
 #
 # Julia's parser drops comments. A docstring is NOT a bare string in the AST:
 # `Meta.parseall` wraps it in a `Core.var"@doc"(ln, doc, def)` call. FIELD
-# docstrings, on the other hand, stay bare strings INSIDE the struct's block. So a
+# docstrings, on the other hand, stay bare strings INSIDE the struct's block. A
 # normalizer that drops only bare strings misses every function and struct docstring,
 # and one that drops ALL strings misses the other half: it declares equal two files
-# where a CODE string changed (`error("boom")` -> `error("bang")`). Both traps were
-# found while validating this script before trusting it (positive AND negative
-# controls, plus a negative control on a code string).
+# where a CODE string changed (`error("boom")` -> `error("bang")`).
 #
 # Rule: a string is a docstring only in EXPRESSION position inside a block
 # (block/module/struct/let) or as the argument of `@doc`. Inside a :call a string is

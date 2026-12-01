@@ -1,6 +1,5 @@
-# Does the GPU path work under MPI? The docs sell the GPU as single-process;
-# this probe answers whether multi-rank CuArray fields are usable — removing
-# that limitation if it works, documenting a real bug if it does not.
+# GPU + MPI probe: multi-rank CuArray fields and one NumModelRK4Imp step on
+# CuArray.
 #
 #   mpiexec -n 2 julia --project=. -t1 -O3 benchmarks/gpu_mpi.jl     (2 GPUs)
 #
@@ -66,8 +65,7 @@ catch e
     say("gpu-mpi[deriv]: ECHEC " * string(typeof(e)) * ": " * msg[1:min(lastindex(msg), 140)])
 end
 
-# 2. the NS solver itself on CuArray: one correctness step, then a timed
-# window when STEPS>0 (multi-rank GPU scaling point for results/scaling.md).
+# 2. the NS solver itself on CuArray: one step, then a timed window when STEPS>0.
 STEPS = parse(Int, get(ENV, "GPU_MPI_STEPS", "0"))
 try
     grid = Grid((N, N, N), ((-4, 4), (-4, 4), (-4, 4)); array_type=CuArray)

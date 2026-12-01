@@ -24,8 +24,8 @@ box lengths:
     u = ( sin(kx x) cos(ky y),
         -(kx/ky) cos(kx x) sin(ky y) ),   k = (2π/Lx, 2π/Ly)
 
-The y-component is scaled by `kx/ky` so that the field stays exactly
-divergence-free (∂x ux + ∂y uy = (kx - kx)·cos·cos = 0) on non-cubic
+The y-component is scaled by `kx/ky` so that the field stays divergence-free
+(∂x ux + ∂y uy = (kx - kx)·cos·cos = 0) on non-cubic
 boxes too.
 """
 function taylor_green!(f, x, y)
@@ -56,8 +56,8 @@ box lengths:
         -cos(kx x) sin(ky y) cos(kz z),
          0 ),   k = (2π/Lx, 2π/Ly, 2π/Lz)
 
-with the y-component scaled by `kx/ky` so that the field stays exactly
-divergence-free (∂x ux + ∂y uy = (kx - kx)·cos·cos·cos = 0) on non-cubic
+with the y-component scaled by `kx/ky` so that the field stays divergence-free
+(∂x ux + ∂y uy = (kx - kx)·cos·cos·cos = 0) on non-cubic
 boxes too.
 """
 function taylor_green!(f, x, y, z)

@@ -1,14 +1,9 @@
-# Does the BdG eigensolve work under MPI? Unlike the NS/GP/HVBK solvers, BdG
-# is driven by Arpack.eigs on a DENSE, rank-local vector (2·N_local, built from
-# parent(ϕ)), while the operator it applies (_bdg_apply!) is collective (FFT
-# pencils, sums reduced across ranks). Convergence is therefore judged on local
-# data while the iteration performs global communication: a rank can stop on
-# its local residual while another keeps calling the operator — a classic
-# deadlock, not a crash. This script is the fact behind the paper's one-line
-# statement, run per rank count under `timeout` so a deadlock shows up as 124.
+# BdG eigensolve under MPI. BdG is driven by Arpack.eigs on a dense, rank-local
+# vector (2·N_local, built from parent(ϕ)), while the operator it applies
+# (_bdg_apply!) is collective (FFT pencils, sums reduced across ranks).
 #
-# Setup: the validated 2D anisotropic harmonic oscillator of the test suite
-# (ωx=1, ωy=√2, β=0), analytic modes {ωx, ωy, 2ωx}.
+# Setup: the 2D anisotropic harmonic oscillator (ωx=1, ωy=√2, β=0), analytic
+# modes {ωx, ωy, 2ωx}.
 #
 #   mpiexec -n 2 julia --project=. -t1 -O3 benchmarks/scalability_bdg.jl
 #

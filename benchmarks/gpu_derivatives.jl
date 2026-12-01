@@ -1,7 +1,7 @@
 # GPU benchmark: wall time of computeDerivatives! for the compact scheme and
 # the spectral (FFT) scheme, CPU arrays vs CuArray, 2D and 3D. Single process
 # (no MPI). This is the performance counterpart of the "CompactPlan on GPU
-# arrays" correctness test set.
+# arrays" test set.
 #
 #   julia --project=. -t8 -O3 benchmarks/gpu_derivatives.jl
 #

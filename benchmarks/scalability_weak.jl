@@ -1,7 +1,5 @@
 # Weak-scaling benchmark: work per rank held constant, rank count grows.
 # In 3D the grid grows as r^(1/3), so each rank keeps ~64^3 grid points.
-# Ideal weak scaling => the time per step stays constant as ranks are added;
-# the growth factor reports the cost of the pencil transposes at fixed load.
 #
 #   mpiexec -n 8 julia --project=. -t1 -O3 benchmarks/scalability_weak.jl
 #

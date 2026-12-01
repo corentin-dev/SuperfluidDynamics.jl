@@ -1,16 +1,14 @@
-# Comparison against the expected-results directory provided by the reviewer
-# (runs repo: expected-results/expected/). src/ is untouched: this bench maps
-# the package onto the reference conventions and reports PASS/FAIL against the
-# manifest tolerances.
+# Comparison against an expected-results directory (`EXPECTED_DIR`). The bench
+# maps the package onto the reference conventions and reports PASS/FAIL against
+# the given tolerances.
 #
 # Conventions (expected/README.md): hbar=m=1, i psi_t = -1/2 Lap psi + V psi +
 # beta|psi|^2 psi, norm 1, coeffDelta=-0.5. The package chemical potential is
-# mu = E_kin+pot + 2 E_beta (energy(showEnergy=true) prints it), identical to
-# the reference mu = E + (beta/2)·∫|psi|^4.
+# mu = E_kin+pot + 2 E_beta (energy(showEnergy=true) prints it); the reference
+# convention is mu = E + (beta/2)·∫|psi|^4.
 #
 # 1D does not exist in the package (Field is 2D/3D): Bao-Du 1D rows run as a
-# 2D slab with V_y=0 and Dy=1 exactly — then norm, E, mu, x_rms, phi(0) are
-# the 1D quantities (Dy divides out; a constant-y field has no y-gradients).
+# 2D slab with V_y=0 and Dy=1.
 #
 #   julia --project=. -t8 -O3 --color=no benchmarks/validate_expected.jl [cas...]
 #   cas ∈ baodu1d | baodu2d3d | vortex | bogoliubov     (default: baodu1d)
@@ -96,18 +94,14 @@ function ground_state(dim::Int, gammas; beta, L, Nx, dt, niter, m::Integer=0,
 end
 
 # ---------------------------------------------------------------------------
-# Bao & Du 1D (Table 4.1): 2D slab, Vy=0, Dy=1 exactly (box length = Ny)
+# Bao & Du 1D (Table 4.1): 2D slab, Vy=0, Dy=1 (box length = Ny)
 # ---------------------------------------------------------------------------
 function case_baodu1d()
     println("== ground_states_bao_du_1D.csv (Bao & Du 2004, Table 4.1, tol 1e-3) ==")
     for r in readcsv(joinpath(EXPECTED_DIR, "ground_states_bao_du_1D.csv"))
         β = r.beta
-        # ONE y-plane, box height Ly = Ny·Δy = 1: the 2D quadrature
-        # Σ|ψ|²ΔxΔy then IS the 1D quadrature Σ|ψ|²Δx — norm, E, μ, x_rms,
-        # φ(0) are the 1D quantities exactly (two planes would double-count
-        # the integral: the interaction term scales as 1/2, not 1).
-        # γy=0: no y-confinement; the field is y-constant (one plane), so the
-        # y-derivative terms vanish.
+        # ONE y-plane, box height Ly = Ny·Δy = 1.
+        # γy=0: no y-confinement; the field is y-constant (one plane).
         g = ground_state(2, (1.0, 0.0); beta=β, L=(16.0, 0.5), Nx=(512, 1),
                          dt=0.05, niter=4000)
         abs(g.norm2 - 1) < 1e-8 || @warn "β=$β: norme hors de 1" g.norm2
@@ -160,21 +154,17 @@ function case_vortex()
     end
 end
 
-# ---------------------------------------------------------------------------
-# Bogoliubov dispersion (uniform background gn0=1, tol 1e-8): every computed
-# frequency must invert ω² = (k²/2)² + k² to an INTEGER k² = n²+m². This tests
-# the values without assuming which modes Arpack returned.
+# Bogoliubov dispersion (uniform background gn0=1): the computed frequencies are
+# mapped back to k² = -2 + 2·sqrt(1 + ω²).
 # ---------------------------------------------------------------------------
 function case_bogoliubov()
-    println("== bogoliubov_dispersion_gn0_1.csv (dispersion exacte, tol 1e-8) ==")
+    println("== bogoliubov_dispersion_gn0_1.csv (dispersion, tol 1e-8) ==")
     N = 32
     grid = Grid((N, N), ((-π, π), (-π, π)))
     field = Field(grid, ComplexField())
-    fill!(parent(field.ϕ), 1.0)   # flat ψ0 = 1: μ = β = 1, exact GP ground state
+    fill!(parent(field.ϕ), 1.0)   # flat ψ0 = 1: μ = β = 1
     param = BdGParameters(; coeffΔ=-0.5, β=1.0, pot=PotentialZero(field), Ω=0.0)
-    # :SM stalls on the flat background (fully degenerate k=0 eigenspace
-    # exhausts the Krylov space); :LM returns the HIGH plane-wave modes,
-    # which invert just as exactly through the dispersion formula.
+    # :LM returns the high plane-wave modes.
     n = NumModelBdG(field, param, 1, 1; nev=6, which=:LM)
     SuperfluidDynamics.timeStep!(n)
     for (j, ω) in enumerate(sort(n.ωs))

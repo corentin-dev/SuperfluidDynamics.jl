@@ -1,18 +1,14 @@
-# Rank-invariance probe: does the number of MPI ranks change the physics?
+# Rank-invariance probe: does the number of MPI ranks change the result?
 #
-# Mechanism under test: the 2/3-rule dealiasing bound ξmax = (4/9)·min_d max_d'|ξ_d'|²
-# computed over the LOCAL pencil grid. Dealiasing happens on the last pencil,
-# where two dimensions are distributed — so a rank may not hold the largest
-# wavenumber of every direction, its bound can come out lower than the global
-# one, and it then zeroes modes its peers keep.
+# The 2/3-rule dealiasing bound ξmax = (4/9)·min_d max_d'|ξ_d'|² is computed over
+# the LOCAL pencil grid. Dealiasing happens on the last pencil, where two
+# dimensions are distributed, so a rank may not hold the largest wavenumber of
+# every direction.
 #
 # Protocol: a broadband initial state (six plane-wave bands with amplitudes and
-# phases drawn from a fixed seed, so every rank count starts from the identical
-# field), a short NS or GP evolution, and the globally reduced energy as
-# observable. Run at 1, 2, 4, 8 ranks: the rank-count-to-rank-count drift of E(t)
-# is the measurement. RANKINV_FILTER=none removes the mechanism under test and
-# must be drift-free to round-off: it separates "the bound is rank-dependent"
-# from "not bit-reproducible under MPI" (a harmless cause of drift).
+# phases drawn from a fixed seed), a short NS or GP evolution, and the globally
+# reduced energy as observable. Run at 1, 2, 4, 8 ranks and compare E(t).
+# RANKINV_FILTER=none disables the filter for the GP model.
 #
 #   RANKINV_MODEL=ns RANKINV_N=96 RANKINV_STEPS=30 RANKINV_FILTER=product \
 #     mpiexec -n R julia --project=. -t1 -O3 benchmarks/scalability_rankinv.jl
@@ -28,9 +24,6 @@ const MODEL = get(ENV, "RANKINV_MODEL", "ns")
 const N = parse(Int, get(ENV, "RANKINV_N", "96"))
 const STEPS = parse(Int, get(ENV, "RANKINV_STEPS", "30"))
 const FILTER = Symbol(get(ENV, "RANKINV_FILTER", "product"))
-# Stability limit OF THE PROBE: inviscid NS on this broadband state at N=96 with
-# Δt=0.01 goes NaN before step 30. Use RANKINV_N=48 for the rank-count
-# comparison, or lower Δt at N=96.
 
 comm = MPI.COMM_WORLD
 rank = MPI.Comm_rank(comm)

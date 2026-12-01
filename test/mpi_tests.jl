@@ -1,7 +1,5 @@
-# Multi-rank MPI validation: run with `mpiexec -n 2 julia --project=. test/mpi_tests.jl`
-# (not from runtests.jl, single-process). Every diagnostic must return the GLOBAL value on
-# every rank; summing parent(pencil_array) instead of the PencilArray sees only the local
-# subdomain, which single-process runs cannot detect.
+# Multi-rank MPI tests: run with `mpiexec -n 2 julia --project=. test/mpi_tests.jl`
+# (not from runtests.jl, single-process).
 using MPI
 MPI.Init()
 
@@ -47,8 +45,7 @@ rank, nrank = MPI.Comm_rank(comm), MPI.Comm_size(comm)
     @test abs(nrm - 1.0) < 1e-12
 end
 
-# k=(1,1) Taylor-Green is a steady Euler solution, so E(t)/E(0) = exp(-4νt) whatever the
-# rank count: checks transposes + FFTs + projection end to end.
+# k=(1,1) Taylor-Green decay.
 @testset "MPI NS Taylor-Green decay ($nrank ranks)" begin
     grid = Grid((32, 32), ((-π, π), (-π, π)))
     field = Field(grid, ComplexField(); ndims=2)
@@ -80,7 +77,7 @@ end
     @test MPI.Allreduce(n.ωs, +, comm) ./ nrank ≈ n.ωs
 end
 
-# ξmax_global on a DISTRIBUTED grid, which runtests.jl cannot pin (local == global there).
+# ξmax_global on a DISTRIBUTED grid.
 @testset "MPI ξmax_global is the global (4/9) bound ($nrank ranks)" begin
     for dims in ((48, 48), (48, 48, 48))
         g = Grid(dims, ntuple(_ -> (-2π, 2π), length(dims)))
@@ -94,8 +91,7 @@ end
     end
 end
 
-# With the global bound the mask is identical on every rank, so the same problem must
-# give the same energy at 1/2/4 ranks.
+# NS energy across rank counts.
 @testset "MPI NS energy is rank-count invariant ($nrank ranks)" begin
     grid = Grid((48, 48, 48), ntuple(_ -> (-π, π), 3))
     field = Field(grid, ComplexField(); ndims=3)
@@ -113,7 +109,7 @@ end
     end
     E1 = energy(n)[2]
     ratio = E1 / E0
-    # 1-rank reference (`mpiexec -n 1 ...`): 2/4 ranks reproduce it to 1 ulp.
+    # 1-rank reference value.
     REF = 0.9940155853022443
     @test ratio ≈ REF rtol = 1e-12
     rank == 0 && println("   [rank-invariance] ratio E1/E0 = ", ratio)

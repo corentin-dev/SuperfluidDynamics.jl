@@ -13,13 +13,6 @@ where `V` is the external potential, `β` the interaction strength and
 - `"RK2"` — explicit midpoint (2nd order);
 - `"RK4"` — classical 4-stage RK (4th order).
 
-Because the Laplacian is treated **explicitly** in the spectral domain, the
-schemes are subject to the usual dispersive stability limit of explicit methods,
-
-    |coeffΔ| k_max² Δt ≲ 2   (RK1),   |coeffΔ| k_max² Δt ≲ ~2.8   (RK4),
-
-so the implicit / splitting schemes are preferred for long, high-resolution GP
-evolutions.
 
 `filter` places the 2/3-rule filter, which zeroes the modes above
 `(2/3)·k_max`:

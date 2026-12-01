@@ -85,8 +85,7 @@ function normal_vorticity(fns) # hide
     return real(ω)
 end # hide
 
-# We plot the initial superfluid density $|ψ|^2$ (the vortex core appears as a
-# dip in the middle):
+# We plot the initial superfluid density $|ψ|^2$:
 
 heatmap(grid.x, grid.y, abs2.(fgp.ϕ))
 
@@ -96,7 +95,6 @@ heatmap(grid.x, grid.y, abs2.(fgp.ϕ))
 
 res = solve!(model; plot=false)
 
-# We plot the normal-fluid vorticity after $t = 1$: the counter-rotating
-# interaction between the vortex and the background is visible:
+# We plot the normal-fluid vorticity after $t = 1$:
 
 heatmap(grid.x, grid.y, normal_vorticity(fns))

@@ -41,16 +41,15 @@ WGLMakie.Bonito.Page(; exportable=true, offline=true) # hide
 # The anisotropic oscillator $V = \tfrac12(γ_x x^2 + γ_y y^2)$ with
 # `γx=1, γy=2` has single-particle frequencies ``ω_x = 1`` and
 # ``ω_y = \sqrt{2}``. For the **non-interacting** case ($β=0$) the BdG
-# frequencies are exactly ``ω = E - E_{00}``, i.e. the excitation energies
-# $\{ω_x, ω_y, 2ω_x, ω_x+ω_y, \dots\}$ — a clean, non-degenerate reference
-# spectrum.
+# frequencies are ``ω = E - E_{00}``, i.e. the excitation energies
+# $\{ω_x, ω_y, 2ω_x, ω_x+ω_y, \dots\}$.
 
 grid = Grid((20, 20), ((-6.0, 6.0), (-6.0, 6.0)))
 field = Field(grid, ComplexField())
 X = reshape(vec(field.x), :, 1); Y = reshape(vec(field.y), 1, :)
 ωx, ωy = 1.0, sqrt(2.0)
 
-# The exact discrete ground state of the anisotropic oscillator is
+# The discrete ground state of the anisotropic oscillator is
 # ``ψ_0 ∝ exp(-ω_x x²/2 - ω_y y²/2)``; we normalise it:
 
 field.ϕ .= exp.(-ωx * X.^2 / 2 .- ωy * Y.^2 / 2)
@@ -78,9 +77,7 @@ res[end]
 
 model.ωs
 
-# For $β=0$ the amplitudes satisfy $v ≡ 0$ and $u$ is a plain oscillator
-# eigenfunction. We plot the three first excited states $|u_1|^2, |u_2|^2,
-# |u_3|^2$:
+# We plot the three first excited states $|u_1|^2, |u_2|^2, |u_3|^2$:
 
 # First excitation $|u_1|^2$ (frequency $ω_1 ≈ ω_x = 1$):
 

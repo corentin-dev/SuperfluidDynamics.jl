@@ -854,7 +854,7 @@ function Plan(f::F;
                             datax, datay)
     elseif t isa CompactPlan
         if A === Array
-            # CPU: compact Thomas solve (fastest compact path on CPU). Each axis
+            # CPU: compact Thomas solve. Each axis
             # is built for its boundary condition (periodic or Dirichlet).
             bcx, bcy = _compact_bcs(t, 2)
             ax = compact_axis(f.g.nx, f.g.Δx, 1, bcx)
@@ -999,7 +999,7 @@ function Plan(f::F;
                             datax, datay, dataz)
     elseif t isa CompactPlan
         if A === Array
-            # CPU: compact Thomas solve (fastest compact path on CPU). Each axis
+            # CPU: compact Thomas solve. Each axis
             # is built for its boundary condition (periodic or Dirichlet).
             bcx, bcy, bcz = _compact_bcs(t, 3)
             ax = compact_axis(f.g.nx, f.g.Δx, 1, bcx)

@@ -1,7 +1,6 @@
-# Paired cost measurement: real-time GP on the ABC box, our NumModelSplit2 vs
-# the GPS Fortran code running its Strang splitting (model 42). Same box, grid,
-# beta, dt and step count, and the same potential V = |u_adv|^2/(4 alpha) so the
-# work per step is comparable. Both sides time the step loop only.
+# Cost measurement: real-time GP on the ABC box with NumModelSplit2, configured
+# to match the GPS Fortran Strang-splitting setup (model 42) for comparison:
+# same box, grid, beta, dt, step count and potential V = |u_adv|^2/(4 alpha).
 #
 #   mpiexec -n 8 julia --project=. -t1 -O3 benchmarks/pair_strang_abc.jl
 #

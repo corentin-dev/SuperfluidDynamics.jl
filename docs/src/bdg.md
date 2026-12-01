@@ -34,16 +34,12 @@ and homogeneous-Neumann compact plans).
 
 The zero mode is removed *after* the solve, by identifying it with the known
 vector ``(ψ₀, ψ₀*)``: a column whose overlap with that vector exceeds a
-threshold is discarded. This structure-based rejection stays robust even when
-``ψ₀`` is not an exact discrete eigenstate — in that case the zero mode shows up
-as a small-residual pair at ``$\omega \approx \pm\varepsilon$`` rather than
-exactly at zero, so a frequency-based cutoff would not be reliable.
+threshold is discarded.
 
 ## Example
 
-The matrix-free solver is validated against the analytic spectrum of an
-anisotropic 2D harmonic oscillator (``$\gamma_x = 1, \gamma_y = 2$``, hence
-``$\omega_x = 1, \omega_y = \sqrt{2}$``), whose lowest BdG modes are the
+The anisotropic 2D harmonic oscillator (``$\gamma_x = 1, \gamma_y = 2$``, hence
+``$\omega_x = 1, \omega_y = \sqrt{2}$``) has lowest BdG modes at the
 non-degenerate frequencies ``$1, \sqrt{2}, 2$``:
 
 ```julia
@@ -51,7 +47,7 @@ grid  = Grid((20, 20), ((-6.0, 6.0), (-6.0, 6.0)))
 field = Field(grid, ComplexField())
 ωx, ωy = 1.0, sqrt(2.0)
 
-# exact ground state  ψ ∝ exp(-ωx x²/2 - ωy y²/2)
+# ground state  ψ ∝ exp(-ωx x²/2 - ωy y²/2)
 X = reshape(vec(field.x), :, 1);  Y = reshape(vec(field.y), 1, :)
 field.ϕ .= exp.(-ωx * X.^2 / 2 .- ωy * Y.^2 / 2)
 field.ϕ ./= sqrt(sum(abs2.(parent(field.ϕ))) * grid.Δx * grid.Δy)

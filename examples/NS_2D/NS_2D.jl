@@ -56,7 +56,7 @@ n = NumModelRK4Imp(field, param, Δt, niter, freqbckp)
 # ## Initialisation
 
 # [`taylor_green!`](@ref) fills `field` with the 2D Taylor-Green field, which is
-# periodic and **exactly divergence-free**:
+# periodic and **divergence-free**:
 #
 # ```math
 # u = \left( \sin(k_x x)\cos(k_y y),\ -\dfrac{k_x}{k_y}\cos(k_x x)\sin(k_y y) \right),
@@ -88,8 +88,8 @@ heatmap(grid.x, grid.y, ω0; colorrange=(-ωmax, ωmax))
 
 res = solve!(n; plot=false)
 
-# The kinetic energy $E = \tfrac12 \int |u|^2\,\mathrm{d}x\,\mathrm{d}y$
-# should decay monotonically. We plot it against the total number of time steps:
+# We plot the kinetic energy $E = \tfrac12 \int |u|^2\,\mathrm{d}x\,\mathrm{d}y$
+# against the total number of time steps:
 
 e_plot = lines([l[2] for l in res], [l[6] for l in res]; label="kinetic energy E")
 axislegend()
@@ -97,8 +97,7 @@ e_plot
 
 # ## Final state
 
-# After $t=2$ the kinetic energy has decayed by a factor $e^{-4νt} ≈ 0.45$
-# and the vortex towards large scales. We plot the final vorticity field
-# (same color range as the initial one, so the decay is visible):
+# We plot the final vorticity field
+# (same color range as the initial one):
 
 heatmap(grid.x, grid.y, vorticity2D(n); colorrange=(-ωmax, ωmax))

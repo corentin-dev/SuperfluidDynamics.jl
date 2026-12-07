@@ -64,11 +64,15 @@ function write!(w::WriterSave{F};
     return nothing
 end
 
+_host_pencil(p::Pencil) = Pencil(Array, p.topology, size_global(p),
+                                 PencilArrays.decomposition(p);
+                                 permute=PencilArrays.permutation(p))
+
 function write!(w::WriterSave{F};
                 prefix="res"::AbstractString,
                 istep=0::Integer,
                 Δt=1::Real) where {F<:AbstractField{N,ND,FT,FFT,A}} where {N,ND,FT,FFT,A}
-    pen = Pencil(size_global(w.f.ϕ), MPI.COMM_WORLD)
+    pen = _host_pencil(w.f.ϕ.pencil)
     tmp = PencilArray{FFT}(undef, pen)
 
     open(PencilArrays.PencilIO.PHDF5Driver(), "$(prefix)-$(istep).h5",
@@ -117,17 +121,29 @@ function Base.read!(w::WriterSave{F};
                     istep=0::Integer,
                     Δt=1::Real) where {F<:AbstractField{N,ND,FT,FFT,A}} where {N,ND,FT,FFT,
                                                                                A}
-    pen = Pencil(size_global(w.f.ϕ), MPI.COMM_WORLD)
+    pen = A <: Array ? w.f.ϕ.pencil : _host_pencil(w.f.ϕ.pencil)
     tmp = PencilArray{FFT}(undef, pen)
 
     open(PencilArrays.PencilIO.PHDF5Driver(), "$(prefix)-$(istep).h5",
          tmp.pencil.topology.comm; read=true) do h5file
-        tmpr = PencilArray(tmp.pencil, Array{Float64}(undef, size_local(w.f.ϕ)))
-        read!(h5file, tmpr, "re")
-        tmp .= tmpr
-        read!(h5file, tmpr, "im")
-        tmp .+= im .* tmpr
-        copyto!(parent(w.f.ϕ), parent(tmp))
+        tmpr = PencilArray(pen, Array{FT}(undef, size_local(pen)))
+        if ND == 1
+            read!(h5file, tmpr, "re")
+            if FFT <: Complex
+                tmp .= tmpr
+                read!(h5file, tmpr, "im")
+                tmp .+= im .* tmpr
+                copyto!(parent(w.f.ϕ), parent(tmp))
+            else
+                copyto!(parent(w.f.ϕ), parent(tmpr))
+            end
+        else
+            for i in 1:ND
+                read!(h5file, tmpr, "U$(i)")
+                tmp .= tmpr
+                copyto!(parent(w.f.data[i]), parent(tmp))
+            end
+        end
     end
 
     return nothing
@@ -163,24 +179,24 @@ function write!(w::WriterVTK{F};
     r_local = range_local(ϕ)
     r_local = (r_local[1][begin]:(r_local[1][end] + 1),
                r_local[2][begin]:(r_local[2][end] + 1))
-    x, y = A(LinRange(w.f.g.xmin, w.f.g.xmax, w.f.g.nx + 1)[r_local[1]]),
-           A(LinRange(w.f.g.ymin, w.f.g.ymax, w.f.g.ny + 1)[r_local[2]])
+    x, y = Array(LinRange(w.f.g.xmin, w.f.g.xmax, w.f.g.nx + 1)[r_local[1]]),
+           Array(LinRange(w.f.g.ymin, w.f.g.ymax, w.f.g.ny + 1)[r_local[2]])
     extents = MPI.Allgather(r_local, comm)
 
     vtkfile = pvtk_grid("$(prefix)-$(istep)", x, y; extents=extents, part=mpi_rank,
                         nparts=mpi_size)
     if ND == 1
-        tmp = A{FT}(undef, size_local(ϕ))
-        tmp .= real.(parent(ϕ))
+        tmp = Array{FT}(undef, size_local(ϕ))
+        copyto!(tmp, real.(parent(ϕ)))
         vtkfile["re", VTKCellData()] = tmp
-        tmp .= imag.(parent(ϕ))
+        copyto!(tmp, imag.(parent(ϕ)))
         vtkfile["im", VTKCellData()] = tmp
-        tmp .= sqrt.(abs2.(parent(ϕ)))
+        copyto!(tmp, sqrt.(abs2.(parent(ϕ))))
         vtkfile["module", VTKCellData()] = tmp
     else
-        tmp = A{FT}(undef, (2, size_local(ϕ)...))
-        tmp[1, :, :] .= real.(parent(w.f.ux))
-        tmp[2, :, :] .= real.(parent(w.f.uy))
+        tmp = Array{FT}(undef, (2, size_local(ϕ)...))
+        tmp[1, :, :] .= Array(real.(parent(w.f.ux)))
+        tmp[2, :, :] .= Array(real.(parent(w.f.uy)))
         vtkfile["U", VTKCellData()] = tmp
     end
 
@@ -189,11 +205,7 @@ function write!(w::WriterVTK{F};
 
     # add to pvd
     if mpi_rank == 1
-        if istep == 0
-            pvd = paraview_collection(w.filename; append=false)
-        else
-            pvd = paraview_collection(w.filename; append=true)
-        end
+        pvd = paraview_collection(w.filename; append=(istep != 0 && isfile(w.filename)))
         pvd[Δt * istep] = vtkfile
         vtk_save(pvd)
     end
@@ -219,21 +231,21 @@ function write!(w::WriterVTK{F};
               Array(LinRange(w.f.g.zmin, w.f.g.zmax, w.f.g.nz + 1)[r_local[3]])
     extents = MPI.Allgather(r_local, comm)
 
-    tmp = Array{FT}(undef, size_local(ϕ))
     vtkfile = pvtk_grid("$(prefix)-$(istep)", x, y, z; extents=extents, part=mpi_rank,
                         nparts=mpi_size)
     if ND == 1
-        copyto!(parent(tmp), real.(parent(ϕ)))
+        tmp = Array{FT}(undef, size_local(ϕ))
+        copyto!(tmp, real.(parent(ϕ)))
         vtkfile["re", VTKCellData()] = tmp
-        copyto!(parent(tmp), imag.(parent(ϕ)))
+        copyto!(tmp, imag.(parent(ϕ)))
         vtkfile["im", VTKCellData()] = tmp
-        copyto!(parent(tmp), sqrt.(abs2.(parent(ϕ))))
+        copyto!(tmp, sqrt.(abs2.(parent(ϕ))))
         vtkfile["module", VTKCellData()] = tmp
     else
-        tmp = A{FT}(undef, (3, size_local(ϕ)...))
-        tmp[1, :, :, :] .= real.(parent(w.f.ux))
-        tmp[2, :, :, :] .= real.(parent(w.f.uy))
-        tmp[3, :, :, :] .= real.(parent(w.f.uz))
+        tmp = Array{FT}(undef, (3, size_local(ϕ)...))
+        tmp[1, :, :, :] .= Array(real.(parent(w.f.ux)))
+        tmp[2, :, :, :] .= Array(real.(parent(w.f.uy)))
+        tmp[3, :, :, :] .= Array(real.(parent(w.f.uz)))
         vtkfile["U", VTKCellData()] = tmp
     end
 
@@ -242,11 +254,7 @@ function write!(w::WriterVTK{F};
 
     # add to pvd
     if mpi_rank == 1
-        if istep == 0
-            pvd = paraview_collection(w.filename; append=false)
-        else
-            pvd = paraview_collection(w.filename; append=true)
-        end
+        pvd = paraview_collection(w.filename; append=(istep != 0 && isfile(w.filename)))
         pvd[Δt * istep] = vtkfile
         vtk_save(pvd)
     end

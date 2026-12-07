@@ -5,10 +5,10 @@ Represents a quadratic potential. It can be used for [`GrossPitaevskiiParameters
 It has the following form:
 ```math
 \\dfrac{1}{2}(1-α)\\left(
-   γ_x x² + γ_y y² + γ_z z² + κ_4 r⁴
-\\right)
+   γ_x x² + γ_y y² + γ_z z²
+\\right) + \\dfrac{1}{2} κ_4 (x² + y²)²
 ```
-with ``r=\\sqrt{x²+y²+z²}`` and ``z=0`` in ``2D``.
+with ``z=0`` in ``2D``.
 
 The potential has the following informations:
 

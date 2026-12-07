@@ -169,8 +169,8 @@ function NumModelHVBK(fn::AbstractField,
         bufx(),  # rhs_s
         bufn(),  # tmp_hat
         PencilArray{FT}(undef, npen),  # div_hat
-        PencilArray{Float64}(undef, npen),  # facn
-        PencilArray{Float64}(undef, npen))  # facs
+        PencilArray{real(FT)}(undef, npen),  # facn
+        PencilArray{real(FT)}(undef, npen))  # facs
     gridξ = spectral_grid(n.plan)
     ksq = _hvbk_ksq(gridξ)
     if ndims(gridξ) == 3
@@ -288,6 +288,7 @@ function _hvbk_vorticity_phys!(n::NumModelHVBK, ωphys, uhat)
 end
 
 """
+    rhs!(n, un_hat, us_hat, kn, ks)
     rhs!(n, kn, ks)
 
 One nonlinear evaluation of both fluids, writing the **spectral, dealiased and
@@ -296,19 +297,20 @@ projected** increments (Δt not applied) into `kn` / `ks`:
     kn = P( u_n×ω_n + (ρs/ρt) F )
     ks = P( u_s×ω_s - (ρn/ρt) F )
 
-with the linear mutual friction `F = -½ rb |ω_s| (u_n - u_s)`. Uses the current
-`n.un_hat` / `n.us_hat`; the model's scratch is overwritten.
+with the linear mutual friction `F = -½ rb |ω_s| (u_n - u_s)`. Reads from
+`un_hat` / `us_hat` (defaults to `n.un_hat` / `n.us_hat`); the model's scratch
+is overwritten.
 """
-function rhs!(n::NumModelHVBK, kn, ks)
+function rhs!(n::NumModelHVBK, un_hat, us_hat, kn, ks)
     p = n.param
     nvel = length(n.fn.u)
     is3 = (nvel == 3)
     # velocities (physical)
-    ldiv_all!(n.un_phys, n.plan, n.un_hat)
-    ldiv_all!(n.us_phys, n.plan, n.us_hat)
+    ldiv_all!(n.un_phys, n.plan, un_hat)
+    ldiv_all!(n.us_phys, n.plan, us_hat)
     # vorticities (physical)
-    _hvbk_vorticity_phys!(n, n.un_vort, n.un_hat)
-    _hvbk_vorticity_phys!(n, n.us_vort, n.us_hat)
+    _hvbk_vorticity_phys!(n, n.un_vort, un_hat)
+    _hvbk_vorticity_phys!(n, n.us_vort, us_hat)
     # |ω_s| (physical, real)
     if is3
         omag = @. sqrt(real(n.us_vort[1])^2 + real(n.us_vort[2])^2 +
@@ -346,6 +348,8 @@ function rhs!(n::NumModelHVBK, kn, ks)
     _hvbk_project!(n, ks)
     return nothing
 end
+
+rhs!(n::NumModelHVBK, kn, ks) = rhs!(n, n.un_hat, n.us_hat, kn, ks)
 
 """
     timeStep!(n)
@@ -386,9 +390,7 @@ function timeStep!(n::NumModelHVBK)
         _hvbk_project!(n, n.stage_s)
         # --- Step II: corrective derivative at the intermediate state ---
         # Reference (calcVelocity_forced_04):  u_new = u1 + 0.5*dt*(-k1 + k2)
-        copyto!(n.un_hat, n.stage)
-        copyto!(n.us_hat, n.stage_s)
-        rhs!(n, n.k2n, n.k2s)                # k2 = P(NL(u1))
+        rhs!(n, n.stage, n.stage_s, n.k2n, n.k2s)   # k2 = P(NL(u1))
         for c in 1:nvel
             @. n.un_hat[c] = n.stage[c]   + 0.5 * Δt * (n.k2n[c] - n.k1n[c])
             @. n.us_hat[c] = n.stage_s[c] + 0.5 * Δt * (n.k2s[c] - n.k1s[c])

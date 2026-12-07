@@ -513,6 +513,32 @@ end
         @test gpu_rel(gfd.ddx, gcd.ddx) < 1e-10
         @test gpu_rel(gfd.ddy, gcd.ddy) < 1e-10
 
+        # 3D Dirichlet and Neumann on GPU
+        for bcs in ((1, 1, 1), (2, 2, 2))
+            fg3d = Field(Grid((N3, N3, N3), ((-4, 4), (-4, 4), (-4, 4)); array_type=CuArray), ComplexField())
+            fc3d = Field(Grid((N3, N3, N3), ((-4, 4), (-4, 4), (-4, 4))), ComplexField())
+            if bcs == (1, 1, 1)
+                c3 = π / 8
+                fg3d.ϕ .= sin.(c3 .* (fg3d.x .+ 4)) .* sin.(c3 .* (fg3d.y .+ 4)) .* sin.(c3 .* (fg3d.z .+ 4))
+                fc3d.ϕ .= sin.(c3 .* (fc3d.x .+ 4)) .* sin.(c3 .* (fc3d.y .+ 4)) .* sin.(c3 .* (fc3d.z .+ 4))
+            else
+                c3 = 2π / (vec(fc3d.x)[end] + 4)
+                fg3d.ϕ .= cos.(c3 .* (fg3d.x .+ 4)) .* cos.(c3 .* (fg3d.y .+ 4)) .* cos.(c3 .* (fg3d.z .+ 4))
+                fc3d.ϕ .= cos.(c3 .* (fc3d.x .+ 4)) .* cos.(c3 .* (fc3d.y .+ 4)) .* cos.(c3 .* (fc3d.z .+ 4))
+            end
+            gfg3d = GradientField(fg3d; rotation=false)
+            gfc3d = GradientField(fc3d; rotation=false)
+            SuperfluidDynamics.computeDerivatives!(gfg3d, Plan(fg3d; t=SuperfluidDynamics.CompactPlan(bcs=bcs)), fg3d.ϕ)
+            SuperfluidDynamics.computeDerivatives!(gfc3d, Plan(fc3d; t=SuperfluidDynamics.CompactPlan(bcs=bcs)), fc3d.ϕ)
+            CUDA.synchronize()
+            @test gpu_rel(gfg3d.dx, gfc3d.dx)   < 1e-10
+            @test gpu_rel(gfg3d.dy, gfc3d.dy)   < 1e-10
+            @test gpu_rel(gfg3d.dz, gfc3d.dz)   < 1e-10
+            @test gpu_rel(gfg3d.ddx, gfc3d.ddx) < 1e-10
+            @test gpu_rel(gfg3d.ddy, gfc3d.ddy) < 1e-10
+            @test gpu_rel(gfg3d.ddz, gfc3d.ddz) < 1e-10
+        end
+
         pgs = Plan(fg; t=SuperfluidDynamics.CompactPlan(backend=:spectral))
         @test isa(pgs, SuperfluidDynamics.PlanCompactFFT2D)
         @test_throws ErrorException Plan(fr; t=SuperfluidDynamics.CompactPlan(backend=:spectral))
@@ -1509,5 +1535,397 @@ end
         @test rel(res[2].ϕ, res[1].ϕ) < 1e-10
     else
         @info "No CUDA device: skipping NSGP/GP-RK GPU tests"
+    end
+end
+
+@testset "Core discretization: Grid eltype/Float32, LinearAlgebra.norm, GradientField, AbstractPlan" begin
+    using LinearAlgebra: LinearAlgebra
+    g64 = Grid((8, 8), ((-1, 1), (-1, 1)))
+    g32 = Grid((8, 8), ((-1, 1), (-1, 1)); FT=Float32)
+    @test eltype(g64) === Float64
+    @test eltype(g32) === Float32
+    @test eltype(g32.x) === Float32
+    @test typeof(g32.Δx) === Float32
+    g3d32 = Grid((8, 8, 8), ((-1, 1), (-1, 1), (-1, 1)); FT=Float32)
+    @test eltype(g3d32) === Float32
+    @test eltype(g3d32.z) === Float32
+    @test typeof(g3d32.Δz) === Float32
+
+    @test SuperfluidDynamics.norm === LinearAlgebra.norm
+    @test SuperfluidDynamics.normalize! === LinearAlgebra.normalize!
+
+    f = Field(g64, ComplexField())
+    f.ϕ .= 0.0
+    normalize!(f)
+    @test norm(f) == 0.0
+
+    gf = GradientField(f)
+    @test occursin("GradientField2D", repr(gf))
+    gf_curl = GradientField(f; laplacian=false, vorticity=true)
+    @test size(gf_curl.ω) == size(f.ϕ)
+    @test_throws ArgumentError GradientField(f; laplacian=false, vorticity=false)
+
+    @test SuperfluidDynamics.Plan(f) isa SuperfluidDynamics.AbstractPlan
+    @test SuperfluidDynamics.Plan(f; t=FiniteDifferencePlan()) isa SuperfluidDynamics.AbstractPlan
+    @test SuperfluidDynamics.Plan(f; t=CompactPlan()) isa SuperfluidDynamics.AbstractPlan
+end
+
+@testset "FD derivatives: 3D rotation non-cubic and orders 2,4,6,8" begin
+    grid = Grid((24, 20, 28), ((-4, 4), (-5, 5), (-3, 3)))
+    field = Field(grid, ComplexField())
+    X = reshape(vec(field.x), :, 1, 1)
+    Y = reshape(vec(field.y), 1, :, 1)
+    kx, ky, kz = set_mode_3d!(field, 1, 1, 1)
+    gf = GradientField(field; rotation=true)
+    plan = Plan(field; t=FiniteDifferencePlan())
+    SuperfluidDynamics.computeDerivatives!(gf, plan, field.ϕ)
+    ϕ = field.ϕ
+    @test relerr(gf.dx,  1im * kx * ϕ) < 1e-2
+    @test relerr(gf.dy,  1im * ky * ϕ) < 1e-2
+    @test relerr(gf.dz,  1im * kz * ϕ) < 1e-2
+    @test relerr(gf.ddx, -kx^2 * ϕ)    < 1e-2
+    @test relerr(gf.ddy, -ky^2 * ϕ)    < 1e-2
+    @test relerr(gf.ddz, -kz^2 * ϕ)    < 1e-2
+    @test relerr(gf.rx,  Y .* gf.dx)   < 1e-2
+    @test relerr(gf.ry, -X .* gf.dy)   < 1e-2
+
+    # Direct FD helpers at orders 2, 4, 6, 8 in 2D and 3D
+    n = 64; L = 2π; Δ = L / n
+    coords = collect(LinRange(0.0, L, n + 1)[1:n])
+    k = 2.0
+    u2 = reshape(sin.(k .* coords), n, 1) .* ones(1, 8)
+    du2 = similar(u2); ddu2 = similar(u2)
+    u3 = reshape(sin.(k .* coords), n, 1, 1) .* ones(1, 4, 4)
+    du3 = similar(u3); ddu3 = similar(u3)
+    ex2 = reshape(k .* cos.(k .* coords), n, 1) .* ones(1, 8)
+    eex2 = reshape(-k^2 .* sin.(k .* coords), n, 1) .* ones(1, 8)
+    ex3 = reshape(k .* cos.(k .* coords), n, 1, 1) .* ones(1, 4, 4)
+    eex3 = reshape(-k^2 .* sin.(k .* coords), n, 1, 1) .* ones(1, 4, 4)
+    for (ord, tol) in ((2, 1e-2), (4, 1e-4), (6, 1e-4), (8, 1e-4))
+        for fn! in (SuperfluidDynamics.computedxddx!, SuperfluidDynamics.computedyddy!)
+            fn!(u2, du2, ddu2, Δ; order=ord)
+            @test relerr(du2, ex2)   < tol
+            @test relerr(ddu2, eex2) < tol
+        end
+        for fn! in (SuperfluidDynamics.computedxddx!, SuperfluidDynamics.computedyddy!, SuperfluidDynamics.computedzddz!)
+            fn!(u3, du3, ddu3, Δ; order=ord)
+            @test relerr(du3, ex3)   < tol
+            @test relerr(ddu3, eex3) < tol
+        end
+    end
+    @test_throws ArgumentError SuperfluidDynamics.computedxddx!(u2, du2, ddu2, Δ; order=3)
+end
+
+@testset "GP Crank-Nicolson: Newton convergence & real-time CN/QuasiNewtonT" begin
+    # Imaginary-time CN Newton convergence with fixed prodA (0.5 * Anl)
+    g = Grid((32, 32), ((-6.0, 6.0), (-6.0, 6.0)))
+    f = Field(g, ComplexField())
+    @. f.ϕ = exp(-0.5 * (f.x^2 + f.y^2)); normalize!(f)
+    pot = PotentialQuadratic(f; γx=1.0, γy=1.0)
+    p = GrossPitaevskiiParameters(; coeffΔ=-0.5, β=100.0, Ω=0.0, pot=pot)
+    m = NumModelCrankNicolson(f, p, 0.05, 1, 100; nnewton=20, tolnewton=1e-10)
+    nk = SuperfluidDynamics.timeStep!(m)
+    @test nk < 50
+    @test norm(f) ≈ 1.0 atol = 1e-12
+
+    # Real-time CrankNicolsonT and CrankNicolsonQuasiNewtonT: conservation & 2nd-order convergence
+    grid = Grid((32, 32), ((-π, π), (-π, π)))
+    T = 0.2
+    for ModelT in (NumModelCrankNicolsonT, NumModelCrankNicolsonQuasiNewtonT)
+        function run_cnt(nsteps)
+            fc = Field(grid, ComplexField())
+            X = reshape(vec(fc.x), :, 1); Y = reshape(vec(fc.y), 1, :)
+            @. fc.ϕ = (1 + 0.25 * cos(X) + 0.15 * sin(2Y)) * exp(1im * X)
+            normalize!(fc)
+            pc = GrossPitaevskiiParameters(; coeffΔ=-0.5, β=10.0, Ω=0.0, pot=PotentialZero(fc))
+            mc = ModelT(fc, pc, T / nsteps, nsteps, 10 * nsteps;
+                        nnewton=30, tolnewton=1e-10, tolkrylov=1e-11, nkrylov=100)
+            m0 = norm(fc)
+            e0 = SuperfluidDynamics.energy(mc)[4]
+            for _ in 1:nsteps
+                SuperfluidDynamics.timeStep!(mc)
+            end
+            m1 = norm(fc)
+            e1 = SuperfluidDynamics.energy(mc)[4]
+            return copy(parent(fc.ϕ)), abs(m1 - m0) / m0, abs(e1 - e0) / abs(e0)
+        end
+        s1, dm1, de1 = run_cnt(16)
+        s2, dm2, de2 = run_cnt(32)
+        s3, dm3, de3 = run_cnt(64)
+        @test dm3 < 1e-8
+        @test de3 < 1e-5
+        d1 = sqrt(sum(abs2, s1 .- s2))
+        d2 = sqrt(sum(abs2, s2 .- s3))
+        @test 1.85 < log2(d1 / d2) < 2.15
+    end
+end
+
+@testset "GP Split2: 2nd-order convergence with rotation Ω ≠ 0" begin
+    function run_s2_rot(nsteps)
+        g = Grid((32, 32), ((-6.0, 6.0), (-6.0, 6.0)))
+        f = Field(g, ComplexField())
+        @. f.ϕ = exp(-0.5 * ((f.x - 0.5)^2 + (f.y + 0.3)^2))
+        normalize!(f)
+        pot = PotentialQuadratic(f; γx=1.0, γy=1.0)
+        p = GrossPitaevskiiParameters(; coeffΔ=-0.5, β=10.0, Ω=0.5, pot=pot)
+        m = NumModelSplit2(f, p, 0.2 / nsteps, nsteps, 1000)
+        for _ in 1:nsteps
+            SuperfluidDynamics.timeStep!(m)
+        end
+        return copy(parent(f.ϕ)), norm(f)
+    end
+    s1, m1 = run_s2_rot(10)
+    s2, m2 = run_s2_rot(20)
+    s3, m3 = run_s2_rot(40)
+    d1 = sqrt(sum(abs2, s1 .- s2))
+    d2 = sqrt(sum(abs2, s2 .- s3))
+    @test 1.85 < log2(d1 / d2) < 2.15
+    @test abs(m3 - 1.0) < 1e-12
+end
+
+@testset "ARGLE 3D external velocity: non-cubic grid" begin
+    g = Grid((20, 16, 24), ((0.0, 2π), (0.0, 2π), (0.0, 2π)))
+    f = Field(g, ComplexField())
+    @. f.ϕ = exp(-((f.x - π)^2 + (f.y - π)^2 + (f.z - π)^2) / 0.5)
+    normalize!(f)
+    pot = PotentialExternalVelocity(f; α=2.0)
+    p = GrossPitaevskiiParameters(; coeffΔ=-0.5, β=1.0, pot=pot)
+    n = NumModelExternalVelocity(f, p, 0.01, 3, 100)
+    for _ in 1:3
+        SuperfluidDynamics.timeStep!(n)
+    end
+    @test all(isfinite, parent(f.ϕ))
+    @test norm(f) > 0
+end
+
+@testset "BdG rotating interacting (Kohn theorem) and CompactPlan" begin
+    # Kohn's theorem: dipole modes in an isotropic harmonic trap must be 1 ± Ω
+    g = Grid((24, 24), ((-8.0, 8.0), (-8.0, 8.0)))
+    f = Field(g, ComplexField())
+    @. f.ϕ = exp(-0.5 * (f.x^2 + f.y^2)); normalize!(f)
+    pot = PotentialQuadratic(f; γx=1.0, γy=1.0)
+    β, Ω = 50.0, 0.3
+    param = GrossPitaevskiiParameters(; coeffΔ=-0.5, β=β, Ω=Ω, pot=pot)
+    nimg = NumModelBackwardEuler(f, param, 0.05, 800, 10000; nkrylov=200, tolkrylov=1e-10)
+    for _ in 1:800
+        SuperfluidDynamics.timeStep!(nimg)
+    end
+    nb = NumModelBdG(f, BdGParameters(; coeffΔ=-0.5, β=β, pot=pot, Ω=Ω), 1, 1; nev=6, ncv=60)
+    SuperfluidDynamics.timeStep!(nb)
+    @test minimum(abs.(nb.ωs .- (1.0 - Ω))) < 2e-2
+    @test minimum(abs.(nb.ωs .- (1.0 + Ω))) < 2e-2
+    out = [similar(f.ϕ), similar(f.ϕ)]
+    u = similar(f.ϕ); v = similar(f.ϕ)
+    for j in eachindex(nb.ωs)
+        copyto!(parent(u), nb.us[j]); copyto!(parent(v), nb.vs[j])
+        SuperfluidDynamics.bdg_apply!(nb, out, u, v)
+        r1 = sqrt(sum(abs2, parent(out[1]) .- nb.ωs[j] .* parent(u)))
+        r2 = sqrt(sum(abs2, parent(out[2]) .- nb.ωs[j] .* parent(v)))
+        @test r1 < 1e-8
+        @test r2 < 1e-8
+    end
+
+    # BdG with CompactPlan on anisotropic harmonic oscillator
+    ga = Grid((24, 24), ((-6.0, 6.0), (-6.0, 6.0)))
+    fa = Field(ga, ComplexField())
+    ωx, ωy = 1.0, sqrt(2.0)
+    X = reshape(vec(fa.x), :, 1); Y = reshape(vec(fa.y), 1, :)
+    fa.ϕ .= exp.(-ωx * X.^2 / 2 .- ωy * Y.^2 / 2)
+    normalize!(fa)
+    pota = PotentialQuadratic(fa; γx=ωx, γy=ωy^2)
+    nc = NumModelBdG(fa, BdGParameters(; coeffΔ=-0.5, β=0.0, pot=pota, Ω=0.0), 1, 1;
+                     nev=3, plantype=CompactPlan())
+    SuperfluidDynamics.timeStep!(nc)
+    @test length(nc.ωs) == 3
+    @test all(abs.(nc.ωs .- [ωx, ωy, 2ωx]) .< 2e-2)
+end
+
+@testset "NS IFRK4 convergence order with viscosity ν > 0" begin
+    grid = Grid((32, 24), ((-4, 4), (-5, 5)))
+    Lx, Ly = grid.Lx, grid.Ly
+    kx1, ky = 2π / Lx, 2π / Ly; kx2 = 4π / Lx
+    X = reshape(vec(grid.x), :, 1); Y = reshape(vec(grid.y), 1, :)
+    ux0 = sin.(kx1 * X) .* cos.(ky * Y) + sin.(kx2 * X) .* cos.(ky * Y)
+    uy0 = -(kx1 / ky) .* cos.(kx1 * X) .* sin.(ky * Y) - (kx2 / ky) .* cos.(kx2 * X) .* sin.(ky * Y)
+    T = 0.1; ν = 0.05
+    function run_ns_visc(nsteps)
+        f = Field(grid, ComplexField(); ndims=2)
+        n = NumModelRK4Imp(f, NavierStokesParameters(; ν=ν), T / nsteps, nsteps, 1000)
+        f.ux .= ux0; f.uy .= uy0
+        for _ in 1:nsteps
+            SuperfluidDynamics.timeStep!(n)
+        end
+        return [copy(parent(f.ux)), copy(parent(f.uy))]
+    end
+    ref = run_ns_visc(1000)
+    e1 = run_ns_visc(4); e2 = run_ns_visc(8); e3 = run_ns_visc(16)
+    nrm_ns(e) = sqrt(sum(abs2, e[1] .- ref[1]) + sum(abs2, e[2] .- ref[2]))
+    o1 = log2(nrm_ns(e1) / nrm_ns(e2))
+    o2 = log2(nrm_ns(e2) / nrm_ns(e3))
+    @test 3.8 < o1 < 4.2
+    @test 3.8 < o2 < 4.2
+end
+
+@testset "NSGP viscous convergence order (RK2Imp and RK4Imp)" begin
+    grid = Grid((32, 32), ((-4, 4), (-4, 4)))
+    X = reshape(vec(grid.x), :, 1); Y = reshape(vec(grid.y), 1, :)
+    kx = 2π / grid.Lx; ky = 2π / grid.Ly
+    # Smooth periodic 4-vortex lattice + divergence-free normal velocity
+    ϕ0 = cos.(kx .* X) .+ 1im .* cos.(ky .* Y) .+ 0.2 .* sin.(2kx .* X)
+    ux0 = 1.5 .* sin.(ky .* Y) .* cos.(kx .* X) .+ 0.8 .* sin.(2ky .* Y) .* cos.(kx .* X)
+    uy0 = -1.5 .* cos.(ky .* Y) .* sin.(kx .* X) .- 0.4 .* cos.(2ky .* Y) .* sin.(kx .* X)
+    p = NSGPParameters(; α=-0.02, ν=0.05, β=1.0, ρn=0.5, ρs=0.5,
+                       Btab=0.4, Bptab=0.1, ξ=1.0, ε2=0.05)
+    T = 0.04
+    function run_nsgp(stepper, nsteps)
+        fgp = Field(grid, ComplexField(); ndims=2)
+        fns = Field(grid, ComplexField(); ndims=2)
+        fgp.ϕ .= ϕ0; fns.ux .= ux0; fns.uy .= uy0
+        m = NumModelNSGP(fgp, fns, p, T / nsteps, nsteps, 1000; stepper=stepper)
+        for _ in 1:nsteps
+            SuperfluidDynamics.timeStep!(m)
+        end
+        return copy(parent(fgp.ϕ)), copy(parent(fns.ux)), copy(parent(fns.uy))
+    end
+    ref = run_nsgp("RK4Imp", 256)
+    err_nsgp(s) = sqrt(sum(abs2, s[1] .- ref[1]) + sum(abs2, s[2] .- ref[2]) + sum(abs2, s[3] .- ref[3]))
+    e2_4 = err_nsgp(run_nsgp("RK2Imp", 4))
+    e2_8 = err_nsgp(run_nsgp("RK2Imp", 8))
+    e2_16 = err_nsgp(run_nsgp("RK2Imp", 16))
+    @test 1.8 < log2(e2_4 / e2_8) < 2.2
+    @test 1.8 < log2(e2_8 / e2_16) < 2.2
+    e4_4 = err_nsgp(run_nsgp("RK4Imp", 4))
+    e4_8 = err_nsgp(run_nsgp("RK4Imp", 8))
+    e4_16 = err_nsgp(run_nsgp("RK4Imp", 16))
+    @test 3.8 < log2(e4_4 / e4_8) < 4.2
+    @test 3.8 < log2(e4_8 / e4_16) < 4.2
+end
+
+@testset "HVBK RK2 non-aliasing and 2nd-order convergence" begin
+    grid = Grid((32, 24), ((-4, 4), (-5, 5)))
+    kx = 2π / grid.Lx; ky = 2π / grid.Ly
+    X = reshape(vec(grid.x), :, 1); Y = reshape(vec(grid.y), 1, :)
+    unx0 = sin.(ky .* Y) .* cos.(kx .* X) .+ 0.2 .* sin.(2ky .* Y) .* cos.(kx .* X)
+    uny0 = -(kx / ky) .* cos.(ky .* Y) .* sin.(kx .* X) .- 0.2 .* (kx / (2ky)) .* cos.(2ky .* Y) .* sin.(kx .* X)
+    usx0 = 0.7 .* cos.(ky .* Y) .* sin.(kx .* X)
+    usy0 = -0.7 .* (kx / ky) .* sin.(ky .* Y) .* cos.(kx .* X)
+    p = HVBKParameters(; ν=0.05, νs=0.01, rb=1.5, ρn=1.0, ρs=1.0)
+    T = 0.08
+    function run_hvbk(nsteps)
+        fn = Field(grid, ComplexField(); ndims=2)
+        fs = Field(grid, ComplexField(); ndims=2)
+        fn.ux .= unx0; fn.uy .= uny0; fs.ux .= usx0; fs.uy .= usy0
+        m = NumModelHVBK(fn, fs, p, T / nsteps, nsteps, 1000; stepper="RK2")
+        for _ in 1:nsteps
+            SuperfluidDynamics.timeStep!(m)
+        end
+        @test m.un_hat[1] !== m.stage[1]
+        @test m.us_hat[1] !== m.stage_s[1]
+        return copy(parent(fn.ux)), copy(parent(fn.uy)), copy(parent(fs.ux)), copy(parent(fs.uy))
+    end
+    ref = run_hvbk(512)
+    err_h(s) = sqrt(sum(i -> sum(abs2, s[i] .- ref[i]), 1:4))
+    o1 = log2(err_h(run_hvbk(8)) / err_h(run_hvbk(16)))
+    o2 = log2(err_h(run_hvbk(16)) / err_h(run_hvbk(32)))
+    @test 1.8 < o1 < 2.2
+    @test 1.8 < o2 < 2.2
+end
+
+@testset "Initializers (InitThomasFermi, InitExternalVelocity) and Writers (HDF5/VTK)" begin
+    # 2D and 3D anisotropic Thomas-Fermi
+    g2 = Grid((32, 32), ((-6.0, 6.0), (-6.0, 6.0)))
+    f2 = Field(g2, ComplexField())
+    β, γx, γy = 100.0, 1.0, 4.0
+    initField!(InitThomasFermi(f2, β; γx=γx, γy=γy))
+    @test norm(f2) ≈ 1.0 atol = 1e-12
+    ρ0_2 = sqrt(4 * β * sqrt(γx * γy) / π)
+    X2 = reshape(vec(f2.x), :, 1); Y2 = reshape(vec(f2.y), 1, :)
+    idx0 = argmin(abs.(g2.x)); idy0 = argmin(abs.(g2.y))
+    @test g2.x[idx0] == 0.0 && g2.y[idy0] == 0.0
+    c2 = abs2(parent(f2.ϕ)[idx0, idy0]) / ρ0_2
+    expected2 = max.(0.0, ρ0_2 .- (γx .* X2.^2 .+ γy .* Y2.^2)) .* c2
+    @test maximum(abs.(abs2.(parent(f2.ϕ)) .- expected2)) < 1e-12
+
+    g3 = Grid((16, 16, 16), ((-4.0, 4.0), (-4.0, 4.0), (-4.0, 4.0)))
+    f3 = Field(g3, ComplexField())
+    γz = 2.0
+    initField!(InitThomasFermi(f3, β; γx=γx, γy=γy, γz=γz))
+    @test norm(f3) ≈ 1.0 atol = 1e-12
+    @test occursin("InitThomasFermi", repr(InitThomasFermi(f3, β)))
+
+    # InitExternalVelocity on a grid containing points where λ² + (μ ± 0.7)² ≈ 0
+    g_ev = Grid((16, 16), ((0.0, 2π), (0.0, 2π)))
+    f_ev = Field(g_ev, ComplexField())
+    initField!(InitExternalVelocity(f_ev, -0.05, 40.0))
+    @test all(isfinite, parent(f_ev.ϕ))
+    g_ev3 = Grid((16, 16, 16), ((0.0, 2π), (0.0, 2π), (0.0, 2π)))
+    f_ev3 = Field(g_ev3, ComplexField())
+    initField!(InitExternalVelocity(f_ev3, -0.05, 40.0))
+    @test all(isfinite, parent(f_ev3.ϕ))
+
+    # WriterSave round-trip (CPU: ComplexField, RealField, vector ndims=2)
+    mktempdir() do dir
+        fc = Field(g2, ComplexField())
+        @. fc.ϕ = (1.0 + 0.5im) * exp(-(fc.x^2 + fc.y^2) / 4)
+        wc = WriterSave(fc)
+        write!(wc; prefix=joinpath(dir, "c"), istep=1)
+        fc2 = Field(g2, ComplexField()); fc2.ϕ .= 0
+        read!(WriterSave(fc2); prefix=joinpath(dir, "c"), istep=1)
+        @test parent(fc2.ϕ) ≈ parent(fc.ϕ)
+
+        fr = Field(g2, RealField())
+        @. fr.ϕ = sin(fr.x) * cos(fr.y)
+        write!(WriterSave(fr); prefix=joinpath(dir, "r"), istep=1)
+        fr2 = Field(g2, RealField()); fr2.ϕ .= 0
+        read!(WriterSave(fr2); prefix=joinpath(dir, "r"), istep=1)
+        @test parent(fr2.ϕ) ≈ parent(fr.ϕ)
+
+        fv = Field(g2, ComplexField(); ndims=2)
+        @. fv.ux = cos(fv.x); @. fv.uy = sin(fv.y)
+        write!(WriterSave(fv); prefix=joinpath(dir, "v"), istep=1)
+        fv2 = Field(g2, ComplexField(); ndims=2); fv2.ux .= 0; fv2.uy .= 0
+        read!(WriterSave(fv2); prefix=joinpath(dir, "v"), istep=1)
+        @test real.(parent(fv2.ux)) ≈ real.(parent(fv.ux))
+        @test real.(parent(fv2.uy)) ≈ real.(parent(fv.uy))
+    end
+
+    # GPU WriterSave & WriterVTK (when CUDA available)
+    have_gpu_io = try
+        using CUDA
+        CUDA.ndevices() > 0
+    catch
+        false
+    end
+    if have_gpu_io
+        using CUDA
+        CUDA.device!(0)
+        mktempdir() do dir
+            gg2 = Grid((16, 16), ((-2, 2), (-2, 2)); array_type=CuArray)
+            fg2 = Field(gg2, ComplexField())
+            fg2.ϕ .= exp.(1im .* (fg2.x .+ fg2.y))
+            write!(WriterSave(fg2); prefix=joinpath(dir, "gpuc"), istep=0)
+            fg2_out = Field(gg2, ComplexField()); fg2_out.ϕ .= 0
+            read!(WriterSave(fg2_out); prefix=joinpath(dir, "gpuc"), istep=0)
+            @test Array(parent(fg2_out.ϕ)) ≈ Array(parent(fg2.ϕ))
+
+            write!(WriterVTK(fg2, joinpath(dir, "g2.pvd")); prefix=joinpath(dir, "vtk2"), istep=0)
+            @test isfile(joinpath(dir, "g2.pvd"))
+
+            fg2v = Field(gg2, ComplexField(); ndims=2)
+            fg2v.ux .= sin.(fg2v.x); fg2v.uy .= cos.(fg2v.y)
+            write!(WriterVTK(fg2v, joinpath(dir, "g2v.pvd")); prefix=joinpath(dir, "vtk2v"), istep=0)
+            @test isfile(joinpath(dir, "g2v.pvd"))
+
+            gg3 = Grid((8, 8, 8), ((-2, 2), (-2, 2), (-2, 2)); array_type=CuArray)
+            fg3 = Field(gg3, ComplexField())
+            fg3.ϕ .= exp.(1im .* (fg3.x .+ fg3.y .+ fg3.z))
+            write!(WriterVTK(fg3, joinpath(dir, "g3.pvd")); prefix=joinpath(dir, "vtk3"), istep=0)
+            @test isfile(joinpath(dir, "g3.pvd"))
+
+            fg3v = Field(gg3, ComplexField(); ndims=3)
+            fg3v.ux .= sin.(fg3v.x); fg3v.uy .= cos.(fg3v.y); fg3v.uz .= 0
+            write!(WriterVTK(fg3v, joinpath(dir, "g3v.pvd")); prefix=joinpath(dir, "vtk3v"), istep=0)
+            @test isfile(joinpath(dir, "g3v.pvd"))
+        end
     end
 end

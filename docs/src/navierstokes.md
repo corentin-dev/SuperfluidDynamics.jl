@@ -3,7 +3,7 @@
 ## Navier-Stokes
 
 Incompressible Navier-Stokes equations in the vorticity-advection form,
-`∂t u = νΔu − P(u × ∇×u)`, solved by a semi-implicit Runge-Kutta (RK4)
+`∂t u = νΔu + P(u × ∇×u)`, solved by a semi-implicit Runge-Kutta (RK4)
 scheme following the GPS approach [1]. The viscous Laplacian is handled by
 the spectral multiplier `exp(−ν Δt |k|²)`, with the spectral Helmholtz
 projector `P` and 2/3-rule dealiasing. Works in 2D and 3D.

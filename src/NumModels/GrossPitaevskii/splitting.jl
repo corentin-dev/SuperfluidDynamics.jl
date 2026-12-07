@@ -127,13 +127,13 @@ function Base.show(io::IO, n::NumModelSplit2)
 end
 
 function timeStep!(n::NumModelSplit2)
-    solveLapRot!(n, n.Δt * 0.5)
+    solveLapRot!(n, n.Δt * 0.5; reverse=false)
     solveNL!(n, n.Δt)
-    solveLapRot!(n, n.Δt * 0.5)
+    solveLapRot!(n, n.Δt * 0.5; reverse=true)
     return 2
 end
 
-function solveLapRot!(n::AbstractNumModel{F}, Δtl) where {F<:AbstractField2D}
+function solveLapRot!(n::AbstractNumModel{F}, Δtl; reverse::Bool=false) where {F<:AbstractField2D}
     # field
     ϕ = n.f.ϕ
     # parameters
@@ -141,21 +141,34 @@ function solveLapRot!(n::AbstractNumModel{F}, Δtl) where {F<:AbstractField2D}
     # temporary fields
     ϕxthat = n.plan.ϕx_hat
     ϕythat = n.plan.ϕy_hat
-    # FFT x
-    x, y, ξx, ξy = grid_x(n.plan)
-    mul_x!(ϕxthat, n.plan, ϕ)
-    @. ϕxthat = exp(im * (coeffΔ * ξx^2 - Ω * y * ξx) * Δtl) * ϕxthat
-    ldiv_x!(ϕ, n.plan, ϕxthat)
-    # FFT y
-    x, y, ξx, ξy = grid_y(n.plan)
-    mul_y!(ϕythat, n.plan, ϕ)
-    @. ϕythat = exp(im * (coeffΔ * ξy^2 + Ω * x * ξy) * Δtl) * ϕythat
-    ldiv_y!(ϕ, n.plan, ϕythat)
+    if !reverse
+        # FFT x
+        x, y, ξx, ξy = grid_x(n.plan)
+        mul_x!(ϕxthat, n.plan, ϕ)
+        @. ϕxthat = exp(im * (coeffΔ * ξx^2 - Ω * y * ξx) * Δtl) * ϕxthat
+        ldiv_x!(ϕ, n.plan, ϕxthat)
+        # FFT y
+        x, y, ξx, ξy = grid_y(n.plan)
+        mul_y!(ϕythat, n.plan, ϕ)
+        @. ϕythat = exp(im * (coeffΔ * ξy^2 + Ω * x * ξy) * Δtl) * ϕythat
+        ldiv_y!(ϕ, n.plan, ϕythat)
+    else
+        # FFT y
+        x, y, ξx, ξy = grid_y(n.plan)
+        mul_y!(ϕythat, n.plan, ϕ)
+        @. ϕythat = exp(im * (coeffΔ * ξy^2 + Ω * x * ξy) * Δtl) * ϕythat
+        ldiv_y!(ϕ, n.plan, ϕythat)
+        # FFT x
+        x, y, ξx, ξy = grid_x(n.plan)
+        mul_x!(ϕxthat, n.plan, ϕ)
+        @. ϕxthat = exp(im * (coeffΔ * ξx^2 - Ω * y * ξx) * Δtl) * ϕxthat
+        ldiv_x!(ϕ, n.plan, ϕxthat)
+    end
     return nothing
 end
 
 function solveLapRot!(n::AbstractNumModel{F,P},
-                      Δtl) where {F<:AbstractField3D,P<:GrossPitaevskiiParameters}
+                      Δtl; reverse::Bool=false) where {F<:AbstractField3D,P<:GrossPitaevskiiParameters}
     # field
     ϕ = n.f.ϕ
     # parameters
@@ -164,21 +177,39 @@ function solveLapRot!(n::AbstractNumModel{F,P},
     ϕxthat = n.plan.ϕx_hat
     ϕythat = n.plan.ϕy_hat
     ϕzthat = n.plan.ϕz_hat
-    # FFT x
-    x, y, z, ξx, ξy, ξz = grid_x(n.plan)
-    mul_x!(ϕxthat, n.plan, ϕ)
-    @. ϕxthat = exp(im * (coeffΔ * ξx^2 - Ω * y * ξx) * Δtl) * ϕxthat
-    ldiv_x!(ϕ, n.plan, ϕxthat)
-    # FFT y
-    x, y, z, ξx, ξy, ξz = grid_y(n.plan)
-    mul_y!(ϕythat, n.plan, ϕ)
-    @. ϕythat = exp(im * (coeffΔ * ξy^2 + Ω * x * ξy) * Δtl) * ϕythat
-    ldiv_y!(ϕ, n.plan, ϕythat)
-    # FFT z
-    x, y, z, ξx, ξy, ξz = grid_z(n.plan)
-    mul_z!(ϕzthat, n.plan, ϕ)
-    @. ϕzthat = exp(im * (coeffΔ * ξz^2) * Δtl) * ϕzthat
-    ldiv_z!(ϕ, n.plan, ϕzthat)
+    if !reverse
+        # FFT x
+        x, y, z, ξx, ξy, ξz = grid_x(n.plan)
+        mul_x!(ϕxthat, n.plan, ϕ)
+        @. ϕxthat = exp(im * (coeffΔ * ξx^2 - Ω * y * ξx) * Δtl) * ϕxthat
+        ldiv_x!(ϕ, n.plan, ϕxthat)
+        # FFT y
+        x, y, z, ξx, ξy, ξz = grid_y(n.plan)
+        mul_y!(ϕythat, n.plan, ϕ)
+        @. ϕythat = exp(im * (coeffΔ * ξy^2 + Ω * x * ξy) * Δtl) * ϕythat
+        ldiv_y!(ϕ, n.plan, ϕythat)
+        # FFT z
+        x, y, z, ξx, ξy, ξz = grid_z(n.plan)
+        mul_z!(ϕzthat, n.plan, ϕ)
+        @. ϕzthat = exp(im * (coeffΔ * ξz^2) * Δtl) * ϕzthat
+        ldiv_z!(ϕ, n.plan, ϕzthat)
+    else
+        # FFT z
+        x, y, z, ξx, ξy, ξz = grid_z(n.plan)
+        mul_z!(ϕzthat, n.plan, ϕ)
+        @. ϕzthat = exp(im * (coeffΔ * ξz^2) * Δtl) * ϕzthat
+        ldiv_z!(ϕ, n.plan, ϕzthat)
+        # FFT y
+        x, y, z, ξx, ξy, ξz = grid_y(n.plan)
+        mul_y!(ϕythat, n.plan, ϕ)
+        @. ϕythat = exp(im * (coeffΔ * ξy^2 + Ω * x * ξy) * Δtl) * ϕythat
+        ldiv_y!(ϕ, n.plan, ϕythat)
+        # FFT x
+        x, y, z, ξx, ξy, ξz = grid_x(n.plan)
+        mul_x!(ϕxthat, n.plan, ϕ)
+        @. ϕxthat = exp(im * (coeffΔ * ξx^2 - Ω * y * ξx) * Δtl) * ϕxthat
+        ldiv_x!(ϕ, n.plan, ϕxthat)
+    end
     return nothing
 end
 

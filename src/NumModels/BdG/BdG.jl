@@ -3,8 +3,8 @@
 # Given a stationary GP order parameter psi0 (with chemical potential mu), the
 # excitations (u, v) satisfy
 #
-#     H  u - K v =  omega u
-#     K* u - H v = -omega v
+#     H  u - K v  =  omega u
+#     K* u - H* v = -omega v
 #
 # with H = coeffΔ*Lap + V + 2*beta*|psi0|^2 - mu - i*Omega*Lz and K = beta*psi0^2
 # (coeffΔ < 0, so the kinetic term is the positive operator -|coeffΔ| ∇²).
@@ -33,7 +33,7 @@ Matrix-free Bogoliubov-de Gennes eigensolver for the Gross-Pitaevskii equation
 linearized about a stationary order parameter ``\\psi_0`` (`f.ϕ`), 2D or 3D:
 
 ```math
-\\begin{pmatrix} H & -K \\\\ K^* & -H \\end{pmatrix}
+\\begin{pmatrix} H & -K \\\\ K^* & -H^* \\end{pmatrix}
 \\begin{pmatrix} u \\\\ v \\end{pmatrix} = \\omega
 \\begin{pmatrix} u \\\\ v \\end{pmatrix},
 ```
@@ -111,12 +111,13 @@ function NumModelBdG(f::AbstractField,
                      param::BdGParameters,
                      niter::Integer, freqbckp::Integer;
                      nev::Integer=6, which::Symbol=:SM, tol::Real=0.0,
-                     restarts::Integer=20, ncv::Integer=0)
+                     restarts::Integer=20, ncv::Integer=0,
+                     plantype::PlanType=FFTPlan())
     which in (:SM, :LM) || throw(ArgumentError("which must be :SM or :LM, got $which"))
     nev > 0 || throw(ArgumentError("nev must be positive, got $nev"))
     ncv >= 0 || throw(ArgumentError("ncv must be 0 (automatic) or positive, got $ncv"))
     gf = GradientField(f; rotation=true)
-    plan = Plan(f)
+    plan = Plan(f; t=plantype)
     writer = WriterVTK(f); saver = WriterSave(f)
     writers = WriterCollection([writer, saver])
     bfun() = similar(f.ϕ)
@@ -164,13 +165,14 @@ end
 # matrix-free operator
 # ---------------------------------------------------------------------------
 
-# Dispersive part of H: coeffΔ ∇² - iΩ L_z (single computeDerivatives! call).
+# Dispersive part of H (or H* when conj_rot=true): coeffΔ ∇² ∓ iΩ L_z (single computeDerivatives! call).
 # `n.gf` is a GradientField with rotation=true.
-function _lapRot(n::NumModelBdG, u)
+function _lapRot(n::NumModelBdG, u; conj_rot::Bool=false)
     computeDerivatives!(n.gf, n.plan, u)
     tmp = similar(u)
-    @. tmp = n.param.coeffΔ * (n.gf.ddx + n.gf.ddy) -
-              n.param.Ω * im * (n.gf.rx + n.gf.ry)
+    rot_sign = conj_rot ? 1 : -1
+    @. tmp = n.param.coeffΔ * (n.gf.ddx + n.gf.ddy) +
+              rot_sign * n.param.Ω * im * (n.gf.rx + n.gf.ry)
     if ndims(parent(u)) == 3
         @. tmp += n.param.coeffΔ * n.gf.ddz
     end
@@ -204,25 +206,28 @@ end
     bdg_apply!(n, out, u, v)
 
 Apply the matrix-free BdG operator to `(u, v)`, storing the result in
-`out = (Hu - Kv, K*u - Hv)` (two arrays with the layout of `f.ϕ`).
+`out = (Hu - Kv, K*u - H*v)` (two arrays with the layout of `f.ϕ`).
 
-`H` is applied through the package's derivative machinery
+`H` and `H*` are applied through the package's derivative machinery
 (`computeDerivatives!`).
 """
 function bdg_apply!(n::NumModelBdG, out, u, v)
     ψ = n.f.ϕ
     V, β, μ = n.param.pot.V, n.param.β, n.mu
     # H u = (coeffΔ ∇² - iΩ L_z) u + (V + 2β|ψ|² - μ) u
-    hu = _lapRot(n, u)
+    hu = _lapRot(n, u; conj_rot=false)
     @. hu += (V + 2β * abs2(ψ) - μ) * u
-    # H v (H is real, so H* = H)
-    hv = _lapRot(n, v)
+    # H* v = (coeffΔ ∇² + iΩ L_z) v + (V + 2β|ψ|² - μ) v
+    hv = _lapRot(n, v; conj_rot=true)
     @. hv += (V + 2β * abs2(ψ) - μ) * v
-    # out = (H u - K v, K* u - H v) with K = β ψ²
+    # out = (H u - K v, K* u - H* v) with K = β ψ²
     @. out[1] = hu - β * ψ^2 * v
     @. out[2] = β * conj(ψ)^2 * u - hv
     return out
 end
+
+_to_host(a::Array) = a
+_to_host(a) = Array(a)
 
 # Apply the operator to a stacked vector [u; v] (as used by the LinearMap).
 # The package derivative machinery operates on PencilArrays, so the views are
@@ -233,7 +238,7 @@ function _bdg_apply!(n::NumModelBdG, out, x)
     copyto!(parent(n.utmp), view(x, 1:N))
     copyto!(parent(n.vtmp), view(x, N+1:2N))
     bdg_apply!(n, out, n.utmp, n.vtmp)
-    return vcat(vec(parent(out[1])), vec(parent(out[2])))
+    return vcat(vec(_to_host(parent(out[1]))), vec(_to_host(parent(out[2]))))
 end
 
 # ---------------------------------------------------------------------------
@@ -267,6 +272,9 @@ function timeStep!(n::NumModelBdG)
     ew, ev = Arpack.eigs(lmap; nev=nev2, which=n.which,
                          tol=Float64(n.tol), ncv=ncv,
                          maxiter=n.restarts * 1000)
+    if any(λ -> abs(imag(λ)) > 1e-6, ew)
+        @warn "BdG eigensolve found complex eigenvalues (max |Im(ω)| = $(maximum(abs ∘ imag, ew))); only real parts are kept in ωs."
+    end
     ord = sortperm(abs.(real(ew)))
     n.ωs, n.us, n.vs = bdg_output(n, real(ew[ord]), ev[:, ord])
     return 0
@@ -358,6 +366,9 @@ function _timeStep_distributed!(n::NumModelBdG)
     MPI.Bcast!(ev, 0, comm)
 
     ψg = _bdg_replicate(n.f.ϕ)
+    if any(λ -> abs(imag(λ)) > 1e-6, ew)
+        @warn "BdG eigensolve found complex eigenvalues (max |Im(ω)| = $(maximum(abs ∘ imag, ew))); only real parts are kept in ωs."
+    end
     ord = sortperm(abs.(real(ew)))
     n.ωs, n.us, n.vs = bdg_output(n, real(ew[ord]), ev[:, ord]; ψ=ψg)
     return 0
@@ -386,14 +397,16 @@ function bdg_output(n::NumModelBdG, ωs, ev; zero_ov=0.9, ψ=parent(n.f.ϕ))
         s = (sum(abs2, col[1:N]) - sum(abs2, col[N+1:2N])) * dv
         s > 0 || continue              # ω < 0 branch (s < 0)
         un, vn = sqrt(sum(abs2, col[1:N])), sqrt(sum(abs2, col[N+1:2N]))
-        (un > 0 && vn > 0) || continue
+        un > 0 || continue
         # Structural test, not frequency-based: `min` and not `max`, since a physical
         # mode may have ONE component along ψ without being the gauge mode.
-        ov_u = abs(sum(conj.(vec(ψp)) .* col[1:N])) / (un * ψn)
-        ov_v = abs(sum(vec(ψp) .* col[N+1:2N])) / (vn * ψn)
-        min(ov_u, ov_v) < zero_ov || continue             # zero mode
+        if ψn > 0
+            ov_u = abs(sum(conj.(vec(ψp)) .* col[1:N])) / (un * ψn)
+            ov_v = vn > 0 ? abs(sum(vec(ψp) .* col[N+1:2N])) / (vn * ψn) : 0.0
+            min(ov_u, ov_v) < zero_ov || continue             # zero mode
+        end
         u = reshape(col[1:N], size(ψp))
-        v = conj.(reshape(col[N+1:2N], size(ψp)))
+        v = reshape(col[N+1:2N], size(ψp))
         push!(w, ωs[j])
         push!(us, u ./ sqrt(s))        # renormalize to ‖u‖² - ‖v‖² = 1
         push!(vs, v ./ sqrt(s))

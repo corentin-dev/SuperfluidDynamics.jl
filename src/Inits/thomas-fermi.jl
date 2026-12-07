@@ -44,66 +44,51 @@ Initialize a field using a `InitThomasFermi` initializer for 2D grids.
 ```math
 ϕ = \\left\\lbrace
 \\begin{aligned}
-0&\\text{ if }x^2 + y^2 > ρ0\\\\
-ρ_0 - (x^2 + y^2 )&\\text{ else}
+0&\\text{ if } γ_x x^2 + γ_y y^2 > ρ_0\\\\
+\\sqrt{ρ_0 - (γ_x x^2 + γ_y y^2)}&\\text{ else}
 \\end{aligned}
 \\right.
 ```
 
-with ``ρ_0 = √( 4β √(γ_x γ_y) / π )``
+with ``ρ_0 = \\sqrt{4β \\sqrt{γ_x γ_y} / π}``
 
 !!! info
     ``ϕ`` is normalized in order to have ``∥ϕ∥_2 = 1``.
 """
 function initField!(init::InitThomasFermi{F}) where {F<:AbstractField2D}
-    x = @. init.f.x
-    y = @. init.f.y
-    ρ0 = √(4 * init.β * √(init.γx * init.γy) / π)
-    function TF(x, y)
-        if x^2 + y^2 > ρ0
-            return 0
-        else
-            return ρ0 .- (x^2 + y^2)
-        end
-    end
-    @. init.f.ϕ = TF(x, y)
+    FT = real(eltype(init.f.ϕ))
+    ρ0 = FT(√(4 * init.β * √(init.γx * init.γy) / π))
+    γx, γy = FT(init.γx), FT(init.γy)
+    @. init.f.ϕ = sqrt(max(zero(FT), ρ0 - (γx * init.f.x^2 + γy * init.f.y^2)))
     normalize!(init.f)
     return nothing
 end
 
 """
-    initField!(init::InitThomasFermi{F}) where {F<:AbstractField2D}
+    initField!(init::InitThomasFermi{F}) where {F<:AbstractField3D}
 
 
-Initialize a field using a `InitThomasFermi` initializer for 2D grids.
+Initialize a field using a `InitThomasFermi` initializer for 3D grids.
 
 ```math
 ϕ = \\left\\lbrace
 \\begin{aligned}
-0&\\text{ if }x^2 + y^2 + z^2> ρ_0\\\\
-ρ_0 - (x^2 + y^2 + z^2)&\\text{ else}
+0&\\text{ if } γ_x x^2 + γ_y y^2 + γ_z z^2 > ρ_0\\\\
+\\sqrt{ρ_0 - (γ_x x^2 + γ_y y^2 + γ_z z^2)}&\\text{ else}
 \\end{aligned}
 \\right.
 ```
 
-with ``ρ_0 = (30 β √(γ_x γ_y γ_z) / (8π))^{2/5}``
+with ``ρ_0 = (30 β \\sqrt{γ_x γ_y γ_z} / (8π))^{2/5}``
 
 !!! info
     ``ϕ`` is normalized in order to have ``∥ϕ∥₂ = 1``.
 """
 function initField!(init::InitThomasFermi{F}) where {F<:AbstractField3D}
-    x = @. init.f.x + (init.f.g.xmax + init.f.g.xmin) * 0.5
-    y = @. init.f.y + (init.f.g.ymax + init.f.g.ymin) * 0.5
-    z = @. init.f.z + (init.f.g.zmax + init.f.g.zmin) * 0.5
-    ρ0 = (30 * init.β * √(init.γx * init.γy * init.γz) / (8 * π))^(2 / 5)
-    function TF(x, y, z)
-        if x^2 + y^2 + z^2 > ρ0
-            return 0
-        else
-            return ρ0 .- (x^2 + y^2 + z^2)
-        end
-    end
-    @. init.f.ϕ = TF(x, y, z)
+    FT = real(eltype(init.f.ϕ))
+    ρ0 = FT((30 * init.β * √(init.γx * init.γy * init.γz) / (8 * π))^(2 / 5))
+    γx, γy, γz = FT(init.γx), FT(init.γy), FT(init.γz)
+    @. init.f.ϕ = sqrt(max(zero(FT), ρ0 - (γx * init.f.x^2 + γy * init.f.y^2 + γz * init.f.z^2)))
     normalize!(init.f)
     return nothing
 end
@@ -111,8 +96,8 @@ end
 function Base.show(io::IO, init::InitThomasFermi{F}) where {F<:AbstractField3D}
     return print(io, "InitThomasFermi\n",
                  "  ├──────  parameters: γx $(init.γx) γy $(init.γy) γz $(init.γz) β $(init.β)\n",
-                 "  ├──────────────  μ = γz^1/4 / π^3/4 × exp(-1/2 × (x²+y²+z²))\n",
-                 "  └──────────────  ϕ = (1-Ω) × s1 + Ω × s2")
+                 "  ├──────────────  ρ₀ = (30 β √(γx γy γz) / 8π)^(2/5)\n",
+                 "  └──────────────  ϕ = √max(0, ρ₀ - (γx x² + γy y² + γz z²))")
 end
 
 function Base.show(io::IO, init::InitThomasFermi{F}) where {F<:AbstractField2D}

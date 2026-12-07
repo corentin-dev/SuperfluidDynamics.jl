@@ -5,7 +5,7 @@ Parameters of the Bogoliubov-de Gennes eigenproblem linearized about a
 stationary Gross-Pitaevskii state ``\\psi_0``:
 
 ```math
-\\begin{pmatrix} H & -K \\\\ K^* & -H \\end{pmatrix}
+\\begin{pmatrix} H & -K \\\\ K^* & -H^* \\end{pmatrix}
 \\begin{pmatrix} u \\\\ v \\end{pmatrix} = \\omega
 \\begin{pmatrix} u \\\\ v \\end{pmatrix}
 ```

@@ -163,27 +163,25 @@ end
 # Both the periodic (`CompactAxisGPU`) and the non-periodic / Dirichlet
 # (`CompactAxisGPU_np`) variants share this abstract type so a GPU plan can
 # mix periodic and bounded axes, and the line drivers dispatch on it.
-abstract type AbstractCompactAxisGPU end
-
-struct CompactAxisGPU <: AbstractCompactAxisGPU
+struct CompactAxisGPU{R<:AbstractFloat} <: AbstractCompactAxisGPU
     "number of grid points along the axis."
     n::Int
     "compact coefficient: 1/3 (1st order) or 2/11 (2nd order)."
-    alpha::Float64
+    alpha::R
     "stencil coefficient a."
-    a::Float64
+    a::R
     "stencil coefficient b."
-    b::Float64
+    b::R
     "Thomas forward multipliers (device)."
-    s::CuArray{Float64, 1}
+    s::CuArray{R, 1}
     "reciprocals of the Thomas pivots (device)."
-    w::CuArray{Float64, 1}
+    w::CuArray{R, 1}
     "super-diagonal of the (unchanged) tridiagonal (device)."
-    f::CuArray{Float64, 1}
+    f::CuArray{R, 1}
     "precomputed cyclic correction vector (device)."
-    t::CuArray{Float64, 1}
+    t::CuArray{R, 1}
     "cyclic correction denominator."
-    denom::Float64
+    denom::R
 end
 
 """$(TYPEDSIGNATURES)
@@ -193,8 +191,9 @@ Build the device-side compact multipliers for one axis by reusing the CPU
 """
 function compact_setup_gpu(n::Int, Δ::Real, order::Int)
     c = compact_setup(n, Δ, order)
-    return CompactAxisGPU(n, c.alpha, c.a, c.b,
-                          CuArray(c.s), CuArray(c.w), CuArray(c.f), CuArray(c.t), c.denom)
+    R = typeof(c.alpha)
+    return CompactAxisGPU{R}(n, c.alpha, c.a, c.b,
+                             CuArray(c.s), CuArray(c.w), CuArray(c.f), CuArray(c.t), c.denom)
 end
 
 # =============================================================================
@@ -227,7 +226,7 @@ end
         end
         r[n, j, k] *= w[n]
         for i in (n - 1):-1:1
-            r[i, j, k] = (r[i, j, k] - sup[i] * r[i + 1, k]) * w[i]
+            r[i, j, k] = (r[i, j, k] - sup[i] * r[i + 1, j, k]) * w[i]
         end
     end
     return
@@ -381,36 +380,37 @@ end
 # --- NP line drivers (dispatch on the axis type: NP vs periodic) ------------
 
 # Device-side per-axis non-periodic compact multipliers (Dirichlet).
-struct CompactAxisGPU_np <: AbstractCompactAxisGPU    "number of grid points along the axis."
+struct CompactAxisGPU_np{R<:AbstractFloat} <: AbstractCompactAxisGPU
+    "number of grid points along the axis."
     n::Int
     "interior stencil coefficient a."
-    a::Float64
+    a::R
     "interior stencil coefficient b."
-    b::Float64
+    b::R
     "Thomas forward multipliers (device)."
-    s::CuArray{Float64, 1}
+    s::CuArray{R, 1}
     "reciprocals of the Thomas pivots (device)."
-    w::CuArray{Float64, 1}
+    w::CuArray{R, 1}
     "tridiagonal super-diagonal (device)."
-    sup::CuArray{Float64, 1}
+    sup::CuArray{R, 1}
     "1st-derivative one-sided / relaxed closure weights."
-    af1::Float64
-    bf1::Float64
-    cf1::Float64
-    af2::Float64
-    afn::Float64
-    bfn::Float64
-    cfn::Float64
+    af1::R
+    bf1::R
+    cf1::R
+    af2::R
+    afn::R
+    bfn::R
+    cfn::R
     "2nd-derivative one-sided / relaxed closure weights."
-    as1::Float64
-    bs1::Float64
-    cs1::Float64
-    ds1::Float64
-    as2::Float64
-    asn::Float64
-    bsn::Float64
-    csn::Float64
-    dsn::Float64
+    as1::R
+    bs1::R
+    cs1::R
+    ds1::R
+    as2::R
+    asn::R
+    bsn::R
+    csn::R
+    dsn::R
 end
 
 @inline function _compact_cu_1line_np!(r, u, n, c::CompactAxisGPU_np)
@@ -451,26 +451,27 @@ to the GPU.
 """
 function compact_setup_np_gpu(n::Int, Δ::Real, order::Int)
     c = compact_setup_np(n, Δ, order)
-    return CompactAxisGPU_np(n, c.a, c.b,
-                             CuArray(c.s), CuArray(c.w), CuArray(c.sup),
-                             c.af1, c.bf1, c.cf1, c.af2, c.afn, c.bfn, c.cfn,
-                             c.as1, c.bs1, c.cs1, c.ds1, c.as2, c.asn, c.bsn, c.csn, c.dsn)
+    R = typeof(c.a)
+    return CompactAxisGPU_np{R}(n, c.a, c.b,
+                                CuArray(c.s), CuArray(c.w), CuArray(c.sup),
+                                c.af1, c.bf1, c.cf1, c.af2, c.afn, c.bfn, c.cfn,
+                                c.as1, c.bs1, c.cs1, c.ds1, c.as2, c.asn, c.bsn, c.csn, c.dsn)
 end
 
 # Device-side per-axis non-periodic compact multipliers (Neumann, even mirror).
-struct CompactAxisGPU_neu <: AbstractCompactAxisGPU
+struct CompactAxisGPU_neu{R<:AbstractFloat} <: AbstractCompactAxisGPU
     "number of grid points along the axis."
     n::Int
     "interior stencil coefficient a."
-    a::Float64
+    a::R
     "interior stencil coefficient b."
-    b::Float64
+    b::R
     "Thomas forward multipliers (device)."
-    s::CuArray{Float64, 1}
+    s::CuArray{R, 1}
     "reciprocals of the Thomas pivots (device)."
-    w::CuArray{Float64, 1}
+    w::CuArray{R, 1}
     "tridiagonal super-diagonal (device)."
-    sup::CuArray{Float64, 1}
+    sup::CuArray{R, 1}
 end
 
 @inline function _compact_cu_1line_neu!(r, u, n, c::CompactAxisGPU_neu)
@@ -511,8 +512,9 @@ to the GPU.
 """
 function compact_setup_neu_gpu(n::Int, Δ::Real, order::Int)
     c = compact_setup_neu(n, Δ, order)
-    return CompactAxisGPU_neu(n, c.a, c.b,
-                              CuArray(c.s), CuArray(c.w), CuArray(c.sup))
+    R = typeof(c.a)
+    return CompactAxisGPU_neu{R}(n, c.a, c.b,
+                                 CuArray(c.s), CuArray(c.w), CuArray(c.sup))
 end
 
 # --- generic line drivers: dispatch on the axis type (periodic vs Dirichlet) --

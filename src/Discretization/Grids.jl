@@ -25,7 +25,7 @@ struct Grid{N,FT,A} <: AbstractGrid{N,FT,A}
     "a vector containing the positions along each direction."
     data::NTuple{N,A}
     "dimension of the grid along each direction."
-    n::NTuple{N,Integer}
+    n::NTuple{N,Int}
     "minimum bounds of the grid."
     min::NTuple{N,FT}
     "maximum bounds of the grid."
@@ -70,6 +70,8 @@ function Grid(size::Tuple{Integer,Integer},
     @assert ny > 0
     # bounds
     (xmin, xmax), (ymin, ymax) = bounds
+    xmin, xmax = FT(xmin), FT(xmax)
+    ymin, ymax = FT(ymin), FT(ymax)
     # length
     Lx, Ly = xmax - xmin, ymax - ymin
     @assert Lx > 0
@@ -77,10 +79,10 @@ function Grid(size::Tuple{Integer,Integer},
     # discretization
     x, y = LinRange(xmin, xmax, nx + 1), LinRange(ymin, ymax, ny + 1)
     # spacing
-    Δx, Δy = Lx / nx, Ly / ny
-    x = array_type(x[1:(end - 1)])
-    y = array_type(y[1:(end - 1)])
-    return Grid{2,FT,array_type}((x, y), (nx, ny), (xmin, ymin), (xmax, ymax), (Lx, Ly),
+    Δx, Δy = Lx / FT(nx), Ly / FT(ny)
+    x = array_type(collect(FT, x[1:(end - 1)]))
+    y = array_type(collect(FT, y[1:(end - 1)]))
+    return Grid{2,FT,array_type}((x, y), (Int(nx), Int(ny)), (xmin, ymin), (xmax, ymax), (Lx, Ly),
                                  (Δx, Δy))
 end
 
@@ -110,6 +112,9 @@ function Grid(size::Tuple{Integer,Integer,Integer},
     @assert nz > 0
     # bounds
     (xmin, xmax), (ymin, ymax), (zmin, zmax) = bounds
+    xmin, xmax = FT(xmin), FT(xmax)
+    ymin, ymax = FT(ymin), FT(ymax)
+    zmin, zmax = FT(zmin), FT(zmax)
     # length
     Lx, Ly, Lz = xmax - xmin, ymax - ymin, zmax - zmin
     @assert Lx > 0
@@ -119,16 +124,16 @@ function Grid(size::Tuple{Integer,Integer,Integer},
     x, y, z = LinRange(xmin, xmax, nx + 1), LinRange(ymin, ymax, ny + 1),
               LinRange(zmin, zmax, nz + 1)
     # spacing
-    Δx, Δy, Δz = Lx / nx, Ly / ny, Lz / nz
-    x = array_type(x[1:(end - 1)])
-    y = array_type(y[1:(end - 1)])
-    z = array_type(z[1:(end - 1)])
-    return Grid{3,FT,array_type}((x, y, z), (nx, ny, nz), (xmin, ymin, zmin),
+    Δx, Δy, Δz = Lx / FT(nx), Ly / FT(ny), Lz / FT(nz)
+    x = array_type(collect(FT, x[1:(end - 1)]))
+    y = array_type(collect(FT, y[1:(end - 1)]))
+    z = array_type(collect(FT, z[1:(end - 1)]))
+    return Grid{3,FT,array_type}((x, y, z), (Int(nx), Int(ny), Int(nz)), (xmin, ymin, zmin),
                                  (xmax, ymax, zmax),
                                  (Lx, Ly, Lz), (Δx, Δy, Δz))
 end
 
-Base.eltype(::AbstractGrid{FT}) where {FT} = FT
+Base.eltype(::AbstractGrid{N,FT}) where {N,FT} = FT
 Base.size(grid::AbstractGrid) = Tuple(grid.n)
 Base.length(grid::AbstractGrid) = Tuple(grid.L)
 

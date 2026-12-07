@@ -116,7 +116,7 @@ function GradientField(f::F; rotation::Bool=false, laplacian::Bool=true,
         ωdata = similar_data(f.data) # ωz
         return GradientCurlField2D{typeof(f),typeof(∇data)}(f, ∇data, ωdata)
     else
-        return nothing
+        throw(ArgumentError("Unsupported GradientField flags: laplacian=$laplacian, rotation=$rotation, vorticity=$vorticity"))
     end
 end
 
@@ -156,7 +156,7 @@ function GradientField(f::F; rotation::Bool=false, laplacian::Bool=true,
         ωdata = similar_data(f.data) # ωx, ωy, ωz
         return GradientCurlField3D{typeof(f),typeof(ωdata)}(f, ∇data, ωdata)
     else
-        return nothing
+        throw(ArgumentError("Unsupported GradientField flags: laplacian=$laplacian, rotation=$rotation, vorticity=$vorticity"))
     end
 end
 
@@ -179,7 +179,7 @@ end
     elseif name === :ry
         return gf.rdata[2]
     elseif name === :ω
-        return gf.ω[1]
+        return gf.ωdata[1]
     else
         return getfield(gf, name)
     end
@@ -211,13 +211,15 @@ end
 end
 
 function Base.show(io::IO, f::GradientField2D{F,A}) where {F,A}
+    mem = (sum(sizeof ∘ parent, f.∇data) + sum(sizeof ∘ parent, f.Δdata)) / 1024^2
     return print(io, "GradientField2D\n",
                  "  ├──────  Array type: $(A)", '\n',
-                 "  └──────────  memory: $(2*f.g.nx*f.g.ny*16/1024^2) MB")
+                 "  └──────────  memory: $(mem) MB")
 end
 
 function Base.show(io::IO, f::GradientField3D{F,A}) where {F,A}
+    mem = (sum(sizeof ∘ parent, f.∇data) + sum(sizeof ∘ parent, f.Δdata)) / 1024^2
     return print(io, "GradientField3D\n",
                  "  ├───────  FloatType: $(A)", '\n',
-                 "  └──────────  memory: $(2*f.g.nx*f.g.ny*f.g.nz*16/1024^2) MB")
+                 "  └──────────  memory: $(mem) MB")
 end

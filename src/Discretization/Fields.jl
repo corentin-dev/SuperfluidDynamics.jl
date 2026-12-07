@@ -169,14 +169,14 @@ julia> norm(field3)
 72951.55177239206
 ```
 """
-function norm(f::Field2D)
+function LinearAlgebra.norm(f::Field2D)
     normϕ = sum(abs2.(f.ϕ))
-    return normϕ = sqrt(normϕ) * sqrt(f.g.Δx * f.g.Δy)
+    return sqrt(normϕ) * sqrt(f.g.Δx * f.g.Δy)
 end
 
-function norm(f::Field3D)
+function LinearAlgebra.norm(f::Field3D)
     normϕ = sum(abs2.(f.ϕ))
-    return normϕ = sqrt(normϕ) * sqrt(f.g.Δx * f.g.Δy * f.g.Δz)
+    return sqrt(normϕ) * sqrt(f.g.Δx * f.g.Δy * f.g.Δz)
 end
 
 """
@@ -193,9 +193,11 @@ julia> norm(field) ≈ 1
 true
 ```
 """
-function normalize!(f::AbstractField)
+function LinearAlgebra.normalize!(f::AbstractField)
     normϕ = norm(f)
-    f.ϕ ./= normϕ
+    if normϕ > 0
+        f.ϕ ./= normϕ
+    end
     return nothing
 end
 
@@ -232,11 +234,11 @@ end
 function Base.show(io::IO, f::Field2D{ND,FT,FFT}) where {ND,FT,FFT}
     return print(io, "Field2D\n",
                  "  ├──────  Array type: $(FFT)", '\n',
-                 "  └──────────  memory: $(sizeof(f.ϕ)/1024^2) MB")
+                 "  └──────────  memory: $(sizeof(parent(f.ϕ))/1024^2) MB")
 end
 
 function Base.show(io::IO, f::Field3D{ND,FT,FFT}) where {ND,FT,FFT}
     return print(io, "Field3D\n",
                  "  ├───────  FloatType: $(FFT)", '\n',
-                 "  └──────────  memory: $(sizeof(f.ϕ.data)/1024^2) MB")
+                 "  └──────────  memory: $(sizeof(parent(f.ϕ))/1024^2) MB")
 end

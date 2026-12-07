@@ -109,10 +109,62 @@ end
     end
     E1 = energy(n)[2]
     ratio = E1 / E0
-    # 1-rank reference value.
-    REF = 0.9940155853022443
+    # 1-rank IFRK4 reference value.
+    REF = 0.9940159046469497
     @test ratio ≈ REF rtol = 1e-12
     rank == 0 && println("   [rank-invariance] ratio E1/E0 = ", ratio)
+end
+
+@testset "MPI ARGLE 3D external velocity on non-cubic grid ($nrank ranks)" begin
+    grid = Grid((20, 16, 24), ((0.0, 2π), (0.0, 2π), (0.0, 2π)))
+    field = Field(grid, ComplexField())
+    @. field.ϕ = exp(-((field.x - π)^2 + (field.y - π)^2 + (field.z - π)^2) / 0.5)
+    normalize!(field)
+    pot = PotentialExternalVelocity(field; α=2.0)
+    param = GrossPitaevskiiParameters(; coeffΔ=-0.5, β=1.0, pot=pot)
+    n = NumModelExternalVelocity(field, param, 0.01, 3, 100)
+    for _ in 1:3
+        SuperfluidDynamics.timeStep!(n)
+    end
+    @test all(isfinite, parent(field.ϕ))
+    nrm = norm(field)
+    @test nrm > 0
+    @test MPI.Allreduce(nrm, +, comm) / nrank ≈ nrm rtol = 1e-12
+end
+
+@testset "MPI GP Crank-Nicolson Newton+Krylov ($nrank ranks)" begin
+    grid = Grid((32, 32), ((-6.0, 6.0), (-6.0, 6.0)))
+    field = Field(grid, ComplexField())
+    @. field.ϕ = exp(-0.5 * (field.x^2 + field.y^2))
+    normalize!(field)
+    pot = PotentialQuadratic(field; γx=1.0, γy=1.0)
+    param = GrossPitaevskiiParameters(; coeffΔ=-0.5, β=50.0, Ω=0.2, pot=pot)
+    n = NumModelCrankNicolson(field, param, 0.02, 5, 100; nnewton=15, tolnewton=1e-8)
+    E0 = energy(n)[4]
+    for _ in 1:5
+        SuperfluidDynamics.timeStep!(n)
+    end
+    E1 = energy(n)[4]
+    @test E1 < E0
+    @test MPI.Allreduce(E1, +, comm) / nrank ≈ E1 rtol = 1e-12
+    @test norm(field) ≈ 1.0 atol = 1e-10
+end
+
+@testset "MPI GP Split2 with rotation ($nrank ranks)" begin
+    grid = Grid((32, 32), ((-6.0, 6.0), (-6.0, 6.0)))
+    field = Field(grid, ComplexField())
+    @. field.ϕ = exp(-0.5 * ((field.x - 0.5)^2 + (field.y + 0.3)^2))
+    normalize!(field)
+    pot = PotentialQuadratic(field; γx=1.0, γy=1.0)
+    param = GrossPitaevskiiParameters(; coeffΔ=-0.5, β=10.0, Ω=0.5, pot=pot)
+    n = NumModelSplit2(field, param, 0.01, 10, 100)
+    for _ in 1:10
+        SuperfluidDynamics.timeStep!(n)
+    end
+    E = energy(n)[4]
+    @test isfinite(E)
+    @test MPI.Allreduce(E, +, comm) / nrank ≈ E rtol = 1e-12
+    @test norm(field) ≈ 1.0 atol = 1e-10
 end
 
 if rank == 0

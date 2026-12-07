@@ -6,7 +6,7 @@ The Gross-Pitaevskii equation admits stationary states ``$\psi_0$`` with a
 chemical potential ``$\mu$``. The small-amplitude excitations about such a
 state, ``(u, v)``, obey the Bogoliubov-de Gennes (BdG) eigenproblem
 
-$$\begin{pmatrix} H & -K \\ K^* & -H \end{pmatrix}\begin{pmatrix} u \\ v \end{pmatrix} = \omega\begin{pmatrix} u \\ v \end{pmatrix},$$
+$$\begin{pmatrix} H & -K \\ K^* & -H^* \end{pmatrix}\begin{pmatrix} u \\ v \end{pmatrix} = \omega\begin{pmatrix} u \\ v \end{pmatrix},$$
 
 with
 

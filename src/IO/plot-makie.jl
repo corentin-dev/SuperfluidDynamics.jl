@@ -14,7 +14,7 @@ struct Plot2D{F<:AbstractField2D} <: AbstractPlot2D{F}
 end
 
 function Plot(f::AbstractField2D)
-    nf = Node(f)
+    nf = Observable(f)
     modϕ = @lift(real($nf.ϕ .* conj.($nf.ϕ)))
     modϕsurf = @lift(0.25 * $modϕ * max($nf.g.Lx, $nf.g.Ly) / maximum($modϕ))
     realϕ = @lift(real($nf.ϕ))
@@ -28,7 +28,7 @@ function createPlot!(p::AbstractPlot2D)
     x = vec(f.g.x)
     y = vec(f.g.y)
     # layout
-    fig = Figure(; resolution=(600, 600))
+    fig = Figure(; size=(600, 600))
     display(fig)
     ax1 = fig[1, 1] = Axis(fig; title="Module ϕ")
     ax2 = fig[1, 2] = LScene(fig; scenekw=(camera=cam3d!, raw=false), title="Module ϕ 3D")
@@ -63,10 +63,10 @@ function Plot(f::AbstractField3D)
     # references
     x, y, z = f.g.x, f.g.y, f.g.z
     # create nodes
-    nf = Node(f)
-    idx = Node(floor(Int, length(x) / 2 + 1))
-    idy = Node(floor(Int, length(y) / 2 + 1))
-    idz = Node(floor(Int, length(z) / 2 + 1))
+    nf = Observable(f)
+    idx = Observable(floor(Int, length(x) / 2 + 1))
+    idy = Observable(floor(Int, length(y) / 2 + 1))
+    idz = Observable(floor(Int, length(z) / 2 + 1))
     isoϕ = 0.4
     modϕx = @lift(real($nf.ϕ[$idx, 1:end, 1:end] .* conj.($nf.ϕ[$idx, 1:end, 1:end])))
     modϕy = @lift(real($nf.ϕ[1:end, $idy, 1:end] .* conj.($nf.ϕ[1:end, $idy, 1:end])))
@@ -82,7 +82,7 @@ function createPlot!(p::AbstractPlot3D)
     y = f.g.y
     z = f.g.z
     # layout
-    fig = Figure(; resolution=(600, 600))
+    fig = Figure(; size=(600, 600))
     display(fig)
     ax1 = fig[1, 1] = Axis(fig; title="slice ϕ x")
     ax2 = fig[1, 2] = LScene(fig; scenekw=(camera=cam3d!, raw=false), title="iso value ϕ")

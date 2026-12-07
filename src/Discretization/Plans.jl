@@ -1,3 +1,6 @@
+"Abstract supertype for per-axis GPU compact multipliers."
+abstract type AbstractCompactAxisGPU end
+
 try
     using CUDA
 catch
@@ -58,11 +61,11 @@ export Plan, FFTPlan, FiniteDifferencePlan, CompactPlan
 "Abstract supertype for plans."
 abstract type AbstractPlan{N} end
 "Abstract supertype for FFT plans."
-abstract type AbstractFFTPlan{N} end
+abstract type AbstractFFTPlan{N} <: AbstractPlan{N} end
 "Abstract supertype for Finite Difference plans."
-abstract type AbstractFDPlan{N} end
+abstract type AbstractFDPlan{N} <: AbstractPlan{N} end
 "Abstract supertype for Compact Finite Difference plans."
-abstract type AbstractCompactPlan{N} end
+abstract type AbstractCompactPlan{N} <: AbstractPlan{N} end
 
 "Abstract supertype for per-axis compact multipliers (periodic or bounded)."
 abstract type AbstractCompactAxis{R} end
@@ -199,15 +202,16 @@ Symbols (θ = ξ·Δ, the dimensionless phase per bin):
 * `order=2`: `(-4a sin²(θ/2) − 4b sin²θ) / (1 + 2α cosθ)`, α=2/11, a=(12/11)/Δ², b=(3/44)/Δ²
 """
 function compact_multiplier(ξ, Δ, order)
-    θ = ξ .* Δ
-    α = order == 1 ? 1/3 : 2/11
-    denom = 1 .+ 2α .* cos.(θ)
+    R = float(promote_type(eltype(ξ), typeof(Δ)))
+    θ = ξ .* R(Δ)
+    α = order == 1 ? R(1) / R(3) : R(2) / R(11)
+    denom = one(R) .+ R(2) * α .* cos.(θ)
     if order == 1
-        a, b = (7/9)/Δ, (1/36)/Δ
-        return (2im * a * sin.(θ) .+ 2im * b * sin.(2θ)) ./ denom
+        a, b = (R(7) / R(9)) / R(Δ), (R(1) / R(36)) / R(Δ)
+        return (R(2) * im * a * sin.(θ) .+ R(2) * im * b * sin.(R(2) .* θ)) ./ denom
     elseif order == 2
-        a, b = (12/11)/Δ^2, (3/44)/Δ^2
-        return (-4a * sin.(θ ./ 2) .^ 2 .- 4b * sin.(θ) .^ 2) ./ denom
+        a, b = (R(12) / R(11)) / R(Δ)^2, (R(3) / R(44)) / R(Δ)^2
+        return (-R(4) * a * sin.(θ ./ R(2)) .^ 2 .- R(4) * b * sin.(θ) .^ 2) ./ denom
     else
         error("compact_multiplier: order must be 1 or 2")
     end
@@ -500,8 +504,8 @@ end
 
 function ξsquared(ξx::Real, ξy::Real, ξz::Real)
     a = ξx^2 + ξy^2 + ξz^2
-    if abs(a) < 1e-8
-        return 1
+    if abs(a) < eps(typeof(float(a))) * 16
+        return one(a)
     else
         return a
     end
@@ -509,8 +513,8 @@ end
 
 function ξsquared2(ξx::Real, ξy::Real)
     a = ξx^2 + ξy^2
-    if abs(a) < 1e-8
-        return 1
+    if abs(a) < eps(typeof(float(a))) * 16
+        return one(a)
     else
         return a
     end
@@ -821,8 +825,8 @@ function Plan(f::F;
     pen_y = Pencil(pen_x; decomp_dims=(1,), permute=Permutation(2, 1))
     if typeof(t) == FFTPlan
         # frequencies
-        ξx = A(fftfreq(f.g.nx, 2π / f.g.Δx))
-        ξy = A(fftfreq(f.g.ny, 2π / f.g.Δy))
+        ξx = A(FT.(fftfreq(f.g.nx, 2π / f.g.Δx)))
+        ξy = A(FT.(fftfreq(f.g.ny, 2π / f.g.Δy)))
 
         # create arrays for FFT
         datax = [PencilArray{FFT}(undef, pen_x), PencilArray{FFT}(undef, pen_x),
@@ -879,8 +883,8 @@ function Plan(f::F;
                       "which supports RealField), or FFTPlan()/FiniteDifferencePlan().")
             end
             pfft = Plan(f; t=FFTPlan())
-            ξx = A(fftfreq(f.g.nx, 2π / f.g.Δx))
-            ξy = A(fftfreq(f.g.ny, 2π / f.g.Δy))
+            ξx = A(FT.(fftfreq(f.g.nx, 2π / f.g.Δx)))
+            ξy = A(FT.(fftfreq(f.g.ny, 2π / f.g.Δy)))
             return PlanCompactFFT2D{N}(pfft,
                                        compact_multiplier(ξx, f.g.Δx, 1),
                                        compact_multiplier(ξx, f.g.Δx, 2),
@@ -957,9 +961,9 @@ function Plan(f::F;
     pen_z = Pencil(pen_x; decomp_dims=(1, 2), permute=Permutation(3, 1, 2))
     if typeof(t) == FFTPlan
         # frequencies
-        ξx = A(fftfreq(f.g.nx, 2π / f.g.Δx))
-        ξy = A(fftfreq(f.g.ny, 2π / f.g.Δy))
-        ξz = A(fftfreq(f.g.nz, 2π / f.g.Δz))
+        ξx = A(FT.(fftfreq(f.g.nx, 2π / f.g.Δx)))
+        ξy = A(FT.(fftfreq(f.g.ny, 2π / f.g.Δy)))
+        ξz = A(FT.(fftfreq(f.g.nz, 2π / f.g.Δz)))
 
         # create arrays for FFT
         datax = [PencilArray{FFT}(undef, pen_x), PencilArray{FFT}(undef, pen_x),
@@ -1022,9 +1026,9 @@ function Plan(f::F;
                       "which supports RealField), or FFTPlan()/FiniteDifferencePlan().")
             end
             pfft = Plan(f; t=FFTPlan())
-            ξx = A(fftfreq(f.g.nx, 2π / f.g.Δx))
-            ξy = A(fftfreq(f.g.ny, 2π / f.g.Δy))
-            ξz = A(fftfreq(f.g.nz, 2π / f.g.Δz))
+            ξx = A(FT.(fftfreq(f.g.nx, 2π / f.g.Δx)))
+            ξy = A(FT.(fftfreq(f.g.ny, 2π / f.g.Δy)))
+            ξz = A(FT.(fftfreq(f.g.nz, 2π / f.g.Δz)))
             return PlanCompactFFT3D{N}(pfft,
                                        compact_multiplier(ξx, f.g.Δx, 1),
                                        compact_multiplier(ξx, f.g.Δx, 2),

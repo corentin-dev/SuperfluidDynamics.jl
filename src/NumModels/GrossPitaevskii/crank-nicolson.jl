@@ -66,10 +66,10 @@ function timeStep!(n::NumModelCrankNicolson{F,P}) where {F<:AbstractField,
     ϕ₁ = copy(n.f.ϕ)
     # for krylov
     ϕw = similar(n.f.ϕ)
-    ϕw .= 0
     nkrylov = 0
     # newton iterations
     for itnewton in 1:(n.nnewton)
+        ϕw .= 0
         # compute matrices and vectors
         # ψ = 1/2 (ϕ₁+ϕ₀)
         @. ψ = 0.5 * (ϕ₁ + n.f.ϕ)
@@ -110,7 +110,7 @@ Matrix-vector product for the stationnary Crank-Nicolson Newton-Raphson method :
 Aϕ = ( Δt⁻¹ + 1/2 Aₙₗ) ϕ + 1/2 Aₙₗ₂ conj(ϕ) - 1/2 (coeffΔ Δϕ + Ω Lz ϕ)
 """
 function prodA(n::NumModelCrankNicolson, ϕt)
-    return (1 / n.Δt .+ n.Anl) .* ϕt .+ 0.5 .* n.Anl2 .* conj.(ϕt) .- 0.5 .* lapRot(n, ϕt)
+    return (1 / n.Δt .+ 0.5 .* n.Anl) .* ϕt .+ 0.5 .* n.Anl2 .* conj.(ϕt) .- 0.5 .* lapRot(n, ϕt)
 end
 
 function Base.show(io::IO, n::NumModelCrankNicolson)
@@ -190,10 +190,10 @@ function timeStep!(n::NumModelCrankNicolsonQuasiNewton{F,P}) where {F<:AbstractF
     ϕ₁ = copy(n.f.ϕ)
     # for krylov
     ϕw = similar(n.f.ϕ)
-    ϕw .= 0
     # newton iterations
     nkrylov = 0
     for itnewton in 1:(n.nnewton)
+        ϕw .= 0
         # compute matrices and vectors
         # ψ = 1/2 (ϕ₁+ϕ₀)
         @. ψ = 0.5 * (ϕ₁ + n.f.ϕ)
@@ -312,10 +312,10 @@ function timeStep!(n::NumModelCrankNicolsonT{F,P}) where {F<:AbstractField,
     ϕ₁ = copy(n.f.ϕ)
     # for krylov
     ϕw = similar(n.f.ϕ)
-    ϕw .= 0
     nkrylov = 0
     # newton iterations
     for itnewton in 1:(n.nnewton)
+        ϕw .= 0
         # compute matrices and vectors
         # ψ = 1/2 (ϕ₁+ϕ₀)
         @. ψ = 0.5 * (ϕ₁ + n.f.ϕ)
@@ -392,15 +392,15 @@ Returns an unstationnary Crank-Nicolson Quasi-Newton scheme numerical model.
 
 # Detail
 
-A Newton-Raphson loop using `n.nnewton` iterations until the tolerance `n.tolnewton` is reached, followed by a renormalization step. During the non-linear loop, the linear problem MAϕ=Mb is solved using a krylov solver. The system is built using :
+A quasi-Newton loop using `n.nnewton` iterations until the tolerance `n.tolnewton` is reached. During the non-linear loop, the linear problem MAϕ=Mb is solved using a krylov solver. The system is built using :
 
-Aϕ = ( Δt⁻¹ + 1/2 Aₙₗ) ϕ - 1/2 (coeffΔ Δϕ + Ω Lz ϕ)
+Aϕ = ( i Δt⁻¹ - 1/2 Aₙₗ) ϕ + 1/2 (coeffΔ Δϕ + Ω Lz ϕ)
 
-M⁻¹ = Δt⁻¹ + 1/2 × ( V + 3 × β × ∥ψ∥² )
+M⁻¹ = i Δt⁻¹ - 1/2 × ( V + 3 × β × ∥ψ∥² )
 
 Aₙₗ = V + 3 × β × ∥ψ∥²
 
-b = Δt⁻¹ * (ϕ₁ - ϕ₀) + (V + β × ∥ψ∥²) × ψ + (coeffΔ × Δ + Ω Lz) × ψ
+b = i Δt⁻¹ × (ϕ₁ - ϕ₀) - (V + β × ∥ψ∥²) × ψ + (coeffΔ × Δ + Ω Lz) × ψ
 """
 function NumModelCrankNicolsonQuasiNewtonT(f::AbstractField, param::AbstractParameters,
                                            Δt::Real, niter::Integer, freqbckp::Integer;
@@ -436,10 +436,10 @@ function timeStep!(n::NumModelCrankNicolsonQuasiNewtonT{F,P}) where {F<:Abstract
     ϕ₁ = copy(n.f.ϕ)
     # for krylov
     ϕw = similar(n.f.ϕ)
-    ϕw .= 0
     nkrylov = 0
     # newton iterations
     for itnewton in 1:(n.nnewton)
+        ϕw .= 0
         # compute matrices and vectors
         # ψ = 1/2 (ϕ₁+ϕ₀)
         @. ψ = 0.5 * (ϕ₁ + n.f.ϕ)

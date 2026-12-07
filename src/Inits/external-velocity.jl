@@ -64,17 +64,18 @@ where:
 function initField!(init::InitExternalVelocity{F}) where {F<:AbstractField2D}
     ξ = init.ξ
     coeffΔ = init.coeffΔ
+    function _tg_vortex(a, b, ξ)
+        r = hypot(a, b)
+        r == 0 && return zero(ComplexF64)
+        return (a + im * b) * tanh(r / (√(2) * ξ)) / r
+    end
     function TG(x, y)
         λ = cos(x) * √(2.0)
         μ = cos(y) * √(2.0)
-        vortex1 = (λ + im * (μ - 0.7)) * tanh(√(λ^2 + (μ - 0.7)^2) / (√(2) * ξ)) /
-                  √(λ^2 + (μ - 0.7)^2)
-        vortex2 = (λ + im * (μ + 0.7)) * tanh(√(λ^2 + (μ + 0.7)^2) / (√(2) * ξ)) /
-                  √(λ^2 + (μ + 0.7)^2)
-        vortex3 = (λ - 0.7 + im * μ) * tanh(√((λ - 0.7)^2 + μ^2) / (√(2) * ξ)) /
-                  √((λ - 0.7)^2 + μ^2)
-        vortex4 = (λ + 0.7 + im * μ) * tanh(√((λ + 0.7)^2 + μ^2) / (√(2) * ξ)) /
-                  √((λ + 0.7)^2 + μ^2)
+        vortex1 = _tg_vortex(λ, μ - 0.7, ξ)
+        vortex2 = _tg_vortex(λ, μ + 0.7, ξ)
+        vortex3 = _tg_vortex(λ - 0.7, μ, ξ)
+        vortex4 = _tg_vortex(λ + 0.7, μ, ξ)
         return (vortex1 * vortex2 * vortex3 * vortex4)^Int(floor(1 / (-2 * π * coeffΔ)))
     end
 
@@ -108,17 +109,18 @@ where:
 function initField!(init::InitExternalVelocity{F}) where {F<:AbstractField3D}
     ξ = init.ξ
     coeffΔ = init.coeffΔ
+    function _tg_vortex(a, b, ξ)
+        r = hypot(a, b)
+        r == 0 && return zero(ComplexF64)
+        return (a + im * b) * tanh(r / (√(2) * ξ)) / r
+    end
     function TG(x, y, z)
         λ = cos(x) * √(2 * abs(cos(z)))
         μ = cos(y) * √(2 * abs(cos(z))) * sign(cos(z))
-        vortex1 = (λ + im * (μ - 0.7)) * tanh(√(λ^2 + (μ - 0.7)^2) / (√(2) * ξ)) /
-                  √(λ^2 + (μ - 0.7)^2)
-        vortex2 = (λ + im * (μ + 0.7)) * tanh(√(λ^2 + (μ + 0.7)^2) / (√(2) * ξ)) /
-                  √(λ^2 + (μ + 0.7)^2)
-        vortex3 = (λ - 0.7 + im * μ) * tanh(√((λ - 0.7)^2 + μ^2) / (√(2) * ξ)) /
-                  √((λ - 0.7)^2 + μ^2)
-        vortex4 = (λ + 0.7 + im * μ) * tanh(√((λ + 0.7)^2 + μ^2) / (√(2) * ξ)) /
-                  √((λ + 0.7)^2 + μ^2)
+        vortex1 = _tg_vortex(λ, μ - 0.7, ξ)
+        vortex2 = _tg_vortex(λ, μ + 0.7, ξ)
+        vortex3 = _tg_vortex(λ - 0.7, μ, ξ)
+        vortex4 = _tg_vortex(λ + 0.7, μ, ξ)
         return (vortex1 * vortex2 * vortex3 * vortex4)^Int(floor(1 / (-2 * π * coeffΔ)))
     end
 

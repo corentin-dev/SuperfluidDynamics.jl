@@ -24,7 +24,6 @@ TODO
 """
 function NumModelExternalVelocity(f, param,
                                   Δt::Real, niter::Integer, freqbckp::Integer;)
-    plan = Plan(f)
     gf = GradientField(f; rotation=true)
     plan = Plan(f)
     writer = WriterVTK(f)
@@ -87,7 +86,7 @@ end
 function timeStep!(n::NumModelExternalVelocity{F}) where {F<:AbstractField3D}
     # references
     ϕ = n.f.ϕ
-    ϕhat = n.plan.ϕy_hat
+    ϕhat = n.plan.ϕz_hat
     ψ₁hat = similar(ϕhat)
     Δt, coeffΔ, β = n.Δt, n.param.coeffΔ, n.param.β
     uadvx, uadvy, uadvz = n.param.pot.uadvx, n.param.pot.uadvy, n.param.pot.uadvz
@@ -116,7 +115,7 @@ function timeStep!(n::NumModelExternalVelocity{F}) where {F<:AbstractField3D}
     # ϕhat
     mul_all!(ϕhat, n.plan, ϕ)
     # compute
-    x, y, z, ξx, ξy, ξz = grid_y(n.plan)
+    x, y, z, ξx, ξy, ξz = grid_z(n.plan)
     # ψ₁ ← ( ψ₁ + α Δt /2 (ddx + ddy ) ϕ ) / ()
     @. ψ₁hat = (ψ₁hat + α * Δt * coeffΔ * (ξx^2 + ξy^2 + ξz^2) * ϕhat / 2) /
                (1 - α * Δt * coeffΔ * (ξx^2 + ξy^2 + ξz^2) / 2)

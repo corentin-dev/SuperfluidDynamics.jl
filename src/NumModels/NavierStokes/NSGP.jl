@@ -200,6 +200,8 @@ mutable struct NumModelNSGP{FG, FN, P, PlanN} <: AbstractNumModel{FN, P, PlanN}
     ns_rhs::Vector{PencilArray}
     "NS implicit viscosity factor exp(-νΔt|k|²) (real, last-pencil)."
     nsfac::PencilArray
+    "NS half-step implicit viscosity factor exp(-½νΔt|k|²) (real, last-pencil)."
+    nsfac_half::PencilArray
     "GP mass-correction chemical potential μ (complex scalar)."
     μ::ComplexF64
     "GP η_D dissipation factor (complex scalar)."
@@ -273,17 +275,20 @@ function NumModelNSGP(fgp::AbstractField,
         bufn(),  # ns_omega_hat
         PencilArray{CN}(undef, npen),      # div_hat
         bufx(),                            # ns_rhs
-        PencilArray{Float64}(undef, npen), # nsfac
+        PencilArray{real(CN)}(undef, npen), # nsfac
+        PencilArray{real(CN)}(undef, npen), # nsfac_half
         0.0im,  # μ
         0.0im,  # dissip
         SuperfluidDynamics.ξmax_global(plan))  # ξmax (global 2/3 bound)
-    # NS implicit viscosity factor exp(-νΔt|k|²) on the last-pencil spectral grid
+    # NS implicit viscosity factors exp(-νΔt|k|²) and exp(-½νΔt|k|²)
     gridξ0 = spectral_grid(n.plan)
     ksq0 = _kxsq(gridξ0)
     if ndims(gridξ0) == 3
         @. n.nsfac = exp(-n.param.ν * n.Δt * ksq0(gridξ0.x, gridξ0.y, gridξ0.z))
+        @. n.nsfac_half = exp(-0.5 * n.param.ν * n.Δt * ksq0(gridξ0.x, gridξ0.y, gridξ0.z))
     else
         @. n.nsfac = exp(-n.param.ν * n.Δt * ksq0(gridξ0.x, gridξ0.y))
+        @. n.nsfac_half = exp(-0.5 * n.param.ν * n.Δt * ksq0(gridξ0.x, gridξ0.y))
     end
     # initialize the canonical spectral state from the (physical) initial fields
     mul_all!(n.phihat, n.plan, fgp.ϕ)
@@ -321,13 +326,13 @@ function energy(n::NumModelNSGP, showEnergy=false)
     E = 0.0
     for c in 1:length(f.u)
         # global reduction across MPI ranks (parent() would sum local data)
-        E += sum(real.(f.u[c] .^ 2))
+        E += sum(abs2.(f.u[c]))
     end
     E *= 0.5 * n.param.ρn * f.g.Δx * f.g.Δy
     if length(f.g.n) == 3
         E *= f.g.Δz
     end
-    showEnergy && println("E_NS = $(E)")
+    showEnergy && println_parallel("E_NS = $(E)")
     return 0.0, 0.0, 0.0, E
 end
 
@@ -516,8 +521,9 @@ function compute_u_adv_Fns!(n::NumModelNSGP, phihat, uhat)
     end
 
     # ---------- 4. c_U, c_V, w_p, u_adv, F_SN (physical) ----------
-    CU = similar(parent(n.w_phys[1]), Float64)
-    CV = similar(parent(n.w_phys[1]), Float64)
+    RT = real(eltype(n.w_phys[1]))
+    CU = similar(parent(n.w_phys[1]), RT)
+    CV = similar(parent(n.w_phys[1]), RT)
     if is3
         o1 = real(parent(n.omega_phys[1])); o2 = real(parent(n.omega_phys[2]))
         o3 = real(parent(n.omega_phys[3]))
@@ -592,7 +598,7 @@ function compute_u_adv_Fns!(n::NumModelNSGP, phihat, uhat)
     # Re(Σ u_adv_c²) (physical), then 2/3-dealiased (FFT->mask->IFFT), as in Fortran
     @. n.gp_phys_a = n.uadv_phys[1]^2
     for c in 2:nvel
-        @. n.gp_phys_a .+= n.uadv_phys[c]^2
+        @. n.gp_phys_a += n.uadv_phys[c]^2
     end
     @. n.gp_phys_a = real(n.gp_phys_a)
     mul_all!(n.vxm_hat, plan, n.gp_phys_a)
@@ -674,13 +680,21 @@ function calc_nlk_Lap_GP_coupled!(n::NumModelNSGP, phihat, out)
     end
     # mass correction μ = -Σ temp_2̂ ψ̄̂ / Σ|ψ̂|²   (spectral, MPI-global sums)
     cormass2 = mapreduce(x -> real(x * conj(x)), +, phihat)
-    cormass1 = mapreduce((a, b) -> a * conj(b), +, n.gp_t2_hat, phihat)
-    n.μ = -cormass1 / cormass2
+    if cormass2 > 0
+        cormass1 = mapreduce((a, b) -> a * conj(b), +, n.gp_t2_hat, phihat)
+        n.μ = -cormass1 / cormass2
+    else
+        n.μ = 0.0im
+    end
     if p.ηD != 0
         # temp_3_spectral = α|k|²ψ̂ + temp_3̂ ;  dissip = η_D Σ temp_3_spectral ψ̄̂ / Σ|ψ̂|²
         @. n.gp_t3_hat += p.α * ksq * phihat
-        cormass3 = mapreduce((a, b) -> a * conj(b), +, n.gp_t3_hat, phihat)
-        n.dissip = p.ηD * cormass3 / cormass2
+        if cormass2 > 0
+            cormass3 = mapreduce((a, b) -> a * conj(b), +, n.gp_t3_hat, phihat)
+            n.dissip = p.ηD * cormass3 / cormass2
+        else
+            n.dissip = 0.0im
+        end
         @. out = n.Δt * 1im * (n.μ * phihat +
                                (1 - 1im * p.ηD) * n.gp_t3_hat +
                                1im * n.dissip * phihat + n.gp_t2_hat)
@@ -768,6 +782,7 @@ function timeStep!(n::NumModelNSGP)
     Δt = n.Δt
     nvel = length(n.fns.u)
     nsfac = n.nsfac
+    nsfac_half = n.nsfac_half
     gridξ = spectral_grid(plan)
     ξmax = n.ξmax
 
@@ -782,46 +797,49 @@ function timeStep!(n::NumModelNSGP)
         end
         @. n.phihat += n.gp_k1
     elseif n.stepper == "RK2Imp"
-        # Stage 2 (Euler predictor): stage = state + Δt·k1
+        # Stage 2 (IFRK2 predictor): stage = (state + Δt·k1) * exp(-νΔt|k|²)
         for c in 1:nvel
-            @. n.u_hat_stage[c] = n.u_hat[c] + Δt * n.ns_k1[c]
+            @. n.u_hat_stage[c] = (n.u_hat[c] + Δt * n.ns_k1[c]) * nsfac
         end
         @. n.gp_stage = n.phihat + n.gp_k1
         compute_u_adv_Fns!(n, n.gp_stage, n.u_hat_stage)
         calc_nlk_Lap_GP_coupled!(n, n.gp_stage, n.gp_k2)
         calc_nlk_NS_coupled!(n, n.u_hat_stage, n.ns_k2)
         for c in 1:nvel
-            @. n.u_hat[c] = (n.u_hat[c] + 0.5 * Δt * (n.ns_k1[c] + n.ns_k2[c])) * nsfac
+            @. n.u_hat[c] = (n.u_hat[c] + 0.5 * Δt * n.ns_k1[c]) * nsfac +
+                            0.5 * Δt * n.ns_k2[c]
         end
         @. n.phihat += 0.5 * (n.gp_k1 + n.gp_k2)
     elseif n.stepper == "RK4Imp"
-        # Stage 2: state + Δt/2·k1
+        # Stage 2 (IFRK4, t + Δt/2)
         for c in 1:nvel
-            @. n.u_hat_stage[c] = n.u_hat[c] + 0.5 * Δt * n.ns_k1[c]
+            @. n.u_hat_stage[c] = (n.u_hat[c] + 0.5 * Δt * n.ns_k1[c]) * nsfac_half
         end
         @. n.gp_stage = n.phihat + 0.5 * n.gp_k1
         compute_u_adv_Fns!(n, n.gp_stage, n.u_hat_stage)
         calc_nlk_Lap_GP_coupled!(n, n.gp_stage, n.gp_k2)
         calc_nlk_NS_coupled!(n, n.u_hat_stage, n.ns_k2)
-        # Stage 3: state + Δt/2·k2
+        # Stage 3 (IFRK4, t + Δt/2)
         for c in 1:nvel
-            @. n.u_hat_stage[c] = n.u_hat[c] + 0.5 * Δt * n.ns_k2[c]
+            @. n.u_hat_stage[c] = n.u_hat[c] * nsfac_half + 0.5 * Δt * n.ns_k2[c]
         end
         @. n.gp_stage = n.phihat + 0.5 * n.gp_k2
         compute_u_adv_Fns!(n, n.gp_stage, n.u_hat_stage)
         calc_nlk_Lap_GP_coupled!(n, n.gp_stage, n.gp_k3)
         calc_nlk_NS_coupled!(n, n.u_hat_stage, n.ns_k3)
-        # Stage 4: state + Δt·k3
+        # Stage 4 (IFRK4, t + Δt)
         for c in 1:nvel
-            @. n.u_hat_stage[c] = n.u_hat[c] + Δt * n.ns_k3[c]
+            @. n.u_hat_stage[c] = (n.u_hat[c] * nsfac_half + Δt * n.ns_k3[c]) * nsfac_half
         end
         @. n.gp_stage = n.phihat + n.gp_k3
         compute_u_adv_Fns!(n, n.gp_stage, n.u_hat_stage)
         calc_nlk_Lap_GP_coupled!(n, n.gp_stage, n.gp_k4)
         calc_nlk_NS_coupled!(n, n.u_hat_stage, n.ns_k4)
         for c in 1:nvel
-            @. n.u_hat[c] = (n.u_hat[c] + Δt * (n.ns_k1[c] / 6 + n.ns_k2[c] / 3 +
-                                               n.ns_k3[c] / 3 + n.ns_k4[c] / 6)) * nsfac
+            @. n.u_hat[c] = n.u_hat[c] * nsfac +
+                            (Δt / 6) * (n.ns_k1[c] * nsfac +
+                                        2 * n.ns_k2[c] * nsfac_half +
+                                        2 * n.ns_k3[c] * nsfac_half + n.ns_k4[c])
         end
         @. n.phihat += (n.gp_k1 / 6 + n.gp_k2 / 3 + n.gp_k3 / 3 + n.gp_k4 / 6)
     else

@@ -212,8 +212,6 @@ function computeDerivatives!(gf::GradientRotField3D, p::AbstractFDPlan, ϕt::Abs
     computedxddx!(parent(ϕt), parent(gf.dx), parent(gf.ddx), p.Δx; order=6)
     gf.rx .= y .* gf.dx
     # y direction
-    grid = localgrid(p.pen_y, (p.f.g.x, p.f.g.y, p.f.g.z))
-    x, y = grid.x, grid.y
     transpose!(p.ϕytmp, ϕt)
     dϕytmp = similar(p.ϕytmp)
     ddϕytmp = similar(p.ϕytmp)
@@ -858,6 +856,7 @@ end
 # Finite difference helper functions
 function computedxddx!(ϕt::AbstractArray{A,2}, dx::AbstractArray{A,2},
                        ddx::AbstractArray{A,2}, Δx::Real; order::Integer=2) where {A}
+    order in (2, 4, 6, 8) || throw(ArgumentError("computedxddx!: unsupported FD order $order (use 2, 4, 6 or 8)"))
     N = size(ϕt)
     nx = N[1]
     if order == 2
@@ -910,6 +909,7 @@ end
 
 function computedxddx!(ϕt::AbstractArray{A,3}, dx::AbstractArray{A,3},
                        ddx::AbstractArray{A,3}, Δx::Real; order::Integer=2) where {A}
+    order in (2, 4, 6, 8) || throw(ArgumentError("computedxddx!: unsupported FD order $order (use 2, 4, 6 or 8)"))
     N = size(ϕt)
     nx = N[1]
     if order == 2
@@ -964,169 +964,14 @@ function computedxddx!(ϕt::AbstractArray{A,3}, dx::AbstractArray{A,3},
     return nothing
 end
 
-function computedyddy!(ϕt::AbstractArray{A,2}, dy::AbstractArray{A,2},
-                       ddy::AbstractArray{A,2}, Δy::Real; order::Integer=2) where {A}
-    N = size(ϕt)
-    # after transpose!, the y axis is the leading (1st) dimension
-    ny = N[1]
-    if order == 2
-        for j in 1:ny
-            dy[j, :] = (ϕt[j % ny + 1, :] - ϕt[mod(j % ny - 2, ny) + 1, :]) / (2 * Δy)
-            ddy[j, :] = (-2 * ϕt[j, :] + ϕt[j % ny + 1, :] + ϕt[mod(j % ny - 2, ny) + 1, :]) /
-                        Δy^2
-        end
-    elseif order == 4
-        for j in 1:ny
-            dy[j, :] = (-ϕt[(j + 1) % ny + 1, :] + 8 * ϕt[j % ny + 1, :] -
-                        8 * ϕt[mod(j % ny - 2, ny) + 1, :] + ϕt[mod(j % ny - 3, ny) + 1, :]) /
-                       (12 * Δy)
-            ddy[j, :] = (-30 * ϕt[j, :] - ϕt[(j + 1) % ny + 1] + 16 * ϕt[:, j % ny + 1, :] +
-                         16 * ϕt[mod(j % ny - 2, ny) + 1, :] -
-                         ϕt[mod(j % ny - 3, ny) + 1, :]) / (12 * Δy^2)
-        end
-    elseif order == 6
-        for j in 1:ny
-            dy[j, :] = (ϕt[(j + 2) % ny + 1, :] - 9 * ϕt[(j + 1) % ny + 1, :] +
-                        45 * ϕt[j % ny + 1, :] - 45 * ϕt[mod(j % ny - 2, ny) + 1, :] +
-                        9 * ϕt[mod(j % ny - 3, ny) + 1, :] - ϕt[mod(j % ny - 4, ny) + 1, :]) /
-                       (60 * Δy)
-            ddy[j, :] = (-490 * ϕt[j, :] + 2 * ϕt[(j + 2) % ny + 1, :] -
-                         27 * ϕt[(j + 1) % ny + 1, :] + 270 * ϕt[j % ny + 1, :] +
-                         270 * ϕt[mod(j % ny - 2, ny) + 1, :] -
-                         27 * ϕt[mod(j % ny - 3, ny) + 1, :] +
-                         2 * ϕt[mod(j % ny - 4, ny) + 1, :]) / (180 * Δy^2)
-        end
-    elseif order == 8
-        for j in 1:ny
-            dy[j, :] = (-3 * ϕt[(j + 3) % ny + 1, :] + 32 * ϕt[(j + 2) % ny + 1, :] -
-                        168 * ϕt[(j + 1) % ny + 1, :] + 672 * ϕt[j % ny + 1, :]
-                        -
-                        672 * ϕt[mod(j % ny - 2, ny) + 1, :] +
-                        168 * ϕt[mod(j % ny - 3, ny) + 1, :] -
-                        32 * ϕt[mod(j % ny - 4, ny) + 1, :] +
-                        3 * ϕt[mod(j % ny - 5, ny) + 1, :]) / (840 * Δy)
-            ddy[j, :] = (-14350 * ϕt[j, :] - 9 * ϕt[(j + 3) % ny + 1, :] +
-                         128 * ϕt[(j + 2) % ny + 1, :] - 1008 * ϕt[(j + 1) % ny + 1, :] +
-                         8064 * ϕt[j % ny + 1, :]
-                         + 8064 * ϕt[mod(j % ny - 2, ny) + 1, :] -
-                         1008 * ϕt[mod(j % ny - 3, ny) + 1, :] +
-                         128 * ϕt[mod(j % ny - 4, ny) + 1, :] -
-                         9 * ϕt[mod(j % ny - 5, ny) + 1, :]) / (5040 * Δy^2)
-        end
-    end
-    return nothing
-end
+computedyddy!(ϕt::AbstractArray{A,2}, dy::AbstractArray{A,2},
+                       ddy::AbstractArray{A,2}, Δy::Real; order::Integer=2) where {A} =
+    computedxddx!(ϕt, dy, ddy, Δy; order=order)
 
-function computedyddy!(ϕt::AbstractArray{A,3}, dy::AbstractArray{A,3},
-                       ddy::AbstractArray{A,3}, Δy::Real; order::Integer=2) where {A}
-    N = size(ϕt)
-    # after transpose!, the y axis is the leading (1st) dimension
-    ny = N[1]
-    if order == 2
-        for j in 1:ny
-            dy[j, :, :] = (ϕt[j % ny + 1, :, :] - ϕt[mod(j % ny - 2, ny) + 1, :, :]) /
-                          (2 * Δy)
-            ddy[j, :, :] = (-2 * ϕt[j, :, :] + ϕt[j % ny + 1, :, :] +
-                            ϕt[mod(j % ny - 2, ny) + 1, :, :]) / Δy^2
-        end
-    elseif order == 4
-        for j in 1:ny
-            dy[j, :, :] = (-ϕt[(j + 1) % ny + 1, :, :] + 8 * ϕt[j % ny + 1, :, :] -
-                           8 * ϕt[mod(j % ny - 2, ny) + 1, :, :] +
-                           ϕt[mod(j % ny - 3, ny) + 1, :, :]) / (12 * Δy)
-            ddy[j, :, :] = (-30 * ϕt[:, j, :] - ϕt[(j + 1) % ny + 1, :, :] +
-                            16 * ϕt[j % ny + 1, :, :] +
-                            16 * ϕt[mod(j % ny - 2, ny) + 1, :, :] -
-                            ϕt[mod(j % ny - 3, ny) + 1, :, :]) / (12 * Δy^2)
-        end
-    elseif order == 6
-        for j in 1:ny
-            dy[j, :, :] = (ϕt[(j + 2) % ny + 1, :, :] - 9 * ϕt[(j + 1) % ny + 1, :, :] +
-                           45 * ϕt[j % ny + 1, :, :] -
-                           45 * ϕt[mod(j % ny - 2, ny) + 1, :, :] +
-                           9 * ϕt[mod(j % ny - 3, ny) + 1, :, :] -
-                           ϕt[mod(j % ny - 4, ny) + 1, :, :]) / (60 * Δy)
-            ddy[j, :, :] = (-490 * ϕt[j, :, :] + 2 * ϕt[(j + 2) % ny + 1, :, :] -
-                            27 * ϕt[(j + 1) % ny + 1, :, :] + 270 * ϕt[j % ny + 1, :, :] +
-                            270 * ϕt[mod(j % ny - 2, ny) + 1, :, :] -
-                            27 * ϕt[mod(j % ny - 3, ny) + 1, :, :] +
-                            2 * ϕt[mod(j % ny - 4, ny) + 1, :, :]) / (180 * Δy^2)
-        end
-    elseif order == 8
-        for
-            dy[j, :, :] = (-3 * ϕt[(j + 3) % ny + 1, :, :] +
-                           32 * ϕt[(j + 2) % ny + 1, :, :] -
-                           168 * ϕt[(j + 1) % ny + 1, :, :] + 672 * ϕt[j % ny + 1, :, :]
-                           -
-                           672 * ϕt[mod(j % ny - 2, ny) + 1, :, :] +
-                           168 * ϕt[mod(j % ny - 3, ny) + 1, :, :] -
-                           32 * ϕt[mod(j % ny - 4, ny) + 1, :, :] +
-                           3 * ϕt[mod(j % ny - 5, ny) + 1, :, :]) / (840 * Δy)
-            ddy[j, :, :] = (-14350 * ϕt[j, :, :] - 9 * ϕt[(j + 3) % ny + 1, :, :] +
-                            128 * ϕt[(j + 2) % ny + 1, :, :] -
-                            1008 * ϕt[(j + 1) % ny + 1, :] + 8064 * ϕt[:, j % ny + 1, :, :]
-                            + 8064 * ϕt[mod(j % ny - 2, ny) + 1, :, :] -
-                            1008 * ϕt[mod(j % ny - 3, ny) + 1, :, :] +
-                            128 * ϕt[mod(j % ny - 4, ny) + 1, :, :] -
-                            9 * ϕt[mod(j % ny - 5, ny) + 1, :, :]) / (5040 * Δy^2)
-        end
-    end
-    return nothing
-end
+computedyddy!(ϕt::AbstractArray{A,3}, dy::AbstractArray{A,3},
+                       ddy::AbstractArray{A,3}, Δy::Real; order::Integer=2) where {A} =
+    computedxddx!(ϕt, dy, ddy, Δy; order=order)
 
-function computedzddz!(ϕt::AbstractArray{A,3}, dz::AbstractArray{A,3},
-                       ddz::AbstractArray{A,3}, Δz::Real; order::Integer=2) where {A}
-    N = size(ϕt)
-    # after transpose!, the z axis is the leading (1st) dimension
-    nz = N[1]
-    if order == 2
-        for k in 1:nz
-            dz[k, :, :] = (ϕt[k % nz + 1, :, :] - ϕt[mod(k % nz - 2, nz) + 1, :, :]) /
-                          (2 * Δz)
-            ddz[k, :, :] = (-2 * ϕt[k, :, :] + ϕt[k % nz + 1, :, :] +
-                            ϕt[mod(k % nz - 2, nz) + 1, :, :]) / Δz^2
-        end
-    elseif order == 4
-        for k in 1:nz
-            dz[k, :, :] = (-ϕt[(k + 1) % nz + 1, :, :] + 8 * ϕt[k % nz + 1, :, :] -
-                           8 * ϕt[mod(k % nz - 2, nz) + 1, :, :] +
-                           ϕt[mod(k % nz - 3, nz) + 1, :, :]) / (12 * Δz)
-            ddz[k, :, :] = (-30 * ϕt[k, :, :] - ϕt[(k + 1) % nz + 1, :, :] +
-                            16 * ϕt[k % nz + 1, :, :] +
-                            16 * ϕt[mod(k % nz - 2, nz) + 1, :, :] -
-                            ϕt[mod(k % nz - 3, nz) + 1, :, :]) / (12 * Δz^2)
-        end
-    elseif order == 6
-        for k in 1:nz
-            dz[k, :, :] = (ϕt[(k + 2) % nz + 1, :, :] - 9 * ϕt[(k + 1) % nz + 1, :, :] +
-                           45 * ϕt[k % nz + 1, :, :] -
-                           45 * ϕt[mod(k % nz - 2, nz) + 1, :, :] +
-                           9 * ϕt[mod(k % nz - 3, nz) + 1, :, :] -
-                           ϕt[mod(k % nz - 4, nz) + 1, :, :]) / (60 * Δz)
-            ddz[k, :, :] = (-490 * ϕt[k, :, :] + 2 * ϕt[(k + 2) % nz + 1, :, :] -
-                            27 * ϕt[(k + 1) % nz + 1, :, :] + 270 * ϕt[k % nz + 1, :, :] +
-                            270 * ϕt[mod(k % nz - 2, nz) + 1, :, :] -
-                            27 * ϕt[mod(k % nz - 3, nz) + 1, :, :] +
-                            2 * ϕt[mod(k % nz - 4, nz) + 1, :, :]) / (180 * Δz^2)
-        end
-    elseif order == 8
-        for k in 1:nz
-            dz[k, :, :] = (-3 * ϕt[(k + 3) % nz + 1, :, :] +
-                           32 * ϕt[(k + 2) % nz + 1, :, :] -
-                           168 * ϕt[(k + 1) % nz + 1, :, :] + 672 * ϕt[k % nz + 1, :, :]
-                           -
-                           672 * ϕt[mod(k % nz - 2, nz) + 1, :, :] +
-                           168 * ϕt[mod(k % nz - 3, nz) + 1, :, :] -
-                           32 * ϕt[mod(k % nz - 4, nz) + 1, :, :] +
-                           3 * ϕt[mod(k % nz - 5, nz) + 1, :, :]) / (840 * Δz)
-            ddz[k, :, :] = (-14350 * ϕt[k, :, :] - 9 * ϕt[(k + 3) % nz + 1, :, :] +
-                            128 * ϕt[(k + 2) % nz + 1, :, :] -
-                            1008 * ϕt[(k + 1) % nz + 1, :, :] + 8064 * ϕt[k % nz + 1, :, :]
-                            + 8064 * ϕt[mod(k % nz - 2, nz) + 1, :, :] -
-                            1008 * ϕt[mod(k % nz - 3, nz) + 1, :, :] +
-                            128 * ϕt[mod(k % nz - 4, nz) + 1, :, :] -
-                            9 * ϕt[mod(k % nz - 5, nz) + 1, :, :]) / (5040 * Δz^2)
-        end
-    end
-    return nothing
-end
+computedzddz!(ϕt::AbstractArray{A,3}, dz::AbstractArray{A,3},
+                       ddz::AbstractArray{A,3}, Δz::Real; order::Integer=2) where {A} =
+    computedxddx!(ϕt, dz, ddz, Δz; order=order)

@@ -28,9 +28,9 @@ struct MPITopo{N} <: AbstractMPIDecomposition{N}
     "communicator"
     comm::MPI.Comm
     "rank of current process"
-    rank::Integer
+    rank::Int
     "number of processes in communicator"
-    size::Integer
+    size::Int
     "topology of communicator"
     topo::MPITopology
 
@@ -41,8 +41,8 @@ struct MPITopo{N} <: AbstractMPIDecomposition{N}
     """
     function MPITopo(N::Integer, comm::MPI.Comm, rank::Integer, size::Integer,
                      topo::MPITopology)
-        _rank = rank
-        return new{N}(comm, rank, size, topo)
+        global _rank = rank
+        return new{N}(comm, Int(rank), Int(size), topo)
     end
 end
 
@@ -52,7 +52,7 @@ $(SIGNATURES)
 Constructs a 1D MPI topology.
 """
 function MPITopo1D()
-    MPI.Init()
+    MPI.Initialized() || MPI.Init()
     mpi_comm = MPI.COMM_WORLD
     mpi_rank = MPI.Comm_rank(mpi_comm)
     mpi_size = MPI.Comm_size(mpi_comm)
@@ -70,7 +70,7 @@ $(SIGNATURES)
 Constructs a 2D MPI topology.
 """
 function MPITopo2D()
-    MPI.Init()
+    MPI.Initialized() || MPI.Init()
     mpi_comm = MPI.COMM_WORLD
     mpi_rank = MPI.Comm_rank(mpi_comm)
     mpi_size = MPI.Comm_size(mpi_comm)
@@ -88,7 +88,7 @@ $(SIGNATURES)
 Constructs a 3D MPI topology.
 """
 function MPITopo3D()
-    MPI.Init()
+    MPI.Initialized() || MPI.Init()
     mpi_comm = MPI.COMM_WORLD
     mpi_rank = MPI.Comm_rank(mpi_comm)
     mpi_size = MPI.Comm_size(mpi_comm)

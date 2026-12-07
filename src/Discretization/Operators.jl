@@ -51,7 +51,7 @@ end
 
 2D advective term `c = u × (ωz ẑ)` written in place. For `u = (a[1], a[2])`
 and vorticity `ω = ωz ẑ`, the cross product is
-`c[1] = -a[2]*ωz`, `c[2] = a[1]*ωz` (the z-component is 0).
+`c[1] = a[2]*ωz`, `c[2] = -a[1]*ωz` (the z-component is 0).
 """
 function cross2!(c, a, ωz)
     @. c[1] = a[2] * ωz

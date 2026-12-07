@@ -10,7 +10,8 @@ using AbstractFFTs
 using FFTW
 
 using PencilArrays
-using LinearAlgebra: mul!, ldiv!, transpose!
+using LinearAlgebra: LinearAlgebra, mul!, ldiv!, transpose!
+import LinearAlgebra: norm, normalize!
 
 include("MPI/MPI.jl")
 include("Discretization/Discretization.jl")

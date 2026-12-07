@@ -86,7 +86,7 @@ function energy(n::AbstractNumModel{F,P},
     for c in 1:length(f.u)
         # sum over the PencilArray: global reduction across MPI ranks (parent()
         # would sum only the local rank data).
-        E += sum(real.(f.u[c] .^ 2))
+        E += sum(abs2.(f.u[c]))
     end
     E /= 2
     for d in (f.g.Δx, f.g.Δy)
@@ -96,7 +96,7 @@ function energy(n::AbstractNumModel{F,P},
         E *= f.g.Δz
     end
     if (showEnergy)
-        println("E = $(E)")
+        println_parallel("E = $(E)")
     end
     return 0.0, E, 0.0, E
 end
@@ -107,13 +107,13 @@ end
 Semi-implicit Runge-Kutta 4 solver for the incompressible Navier-Stokes
 equations in 2D and 3D, in the vorticity-advection form
 
-    ∂t u = νΔu - P(u × ∇×u),   ∇⋅u = 0
+    ∂t u = νΔu + P(u × ∇×u),   ∇⋅u = 0
 
 where `P` is the spectral Helmholtz projector onto divergence-free fields.
 
-The nonlinear term `-P(u × ω)` is treated explicitly (RK4), the viscosity is
-treated implicitly as the spectral multiplier `exp(-ν Δt |k|²)` applied
-at each full step. A 2/3-rule dealiasing is applied to the nonlinear term.
+The nonlinear term `P(u × ω)` is treated explicitly (RK4), the viscosity is
+treated as an integrating factor (`exp(-ν Δt |k|²)`) inside the RK4 stages
+(IFRK4). A 2/3-rule dealiasing is applied to the nonlinear term.
 
 The 2D and 3D cases share the same model: only the dimension-specific kernels
 (curl, cross, dealias) differ.
@@ -164,6 +164,10 @@ mutable struct NumModelRK4Imp{F,P,Plan} <: AbstractNumModel{F,P,Plan}
     dU::Vector{PencilArray}
     "divergence diagnostic (physical)."
     div::PencilArray
+    "viscous integrating factor exp(-ν Δt |k|²) (real, last-pencil)."
+    fac::PencilArray
+    "half-step viscous integrating factor exp(-½ ν Δt |k|²) (real, last-pencil)."
+    fac_half::PencilArray
 end
 
 """
@@ -201,11 +205,22 @@ function NumModelRK4Imp(f::AbstractField{N,ND,FT,FFT,A},
     nvel = length(f.u)
     buf_last() = [PencilArray{FFT}(undef, npen) for _ in 1:nvel]
     buf_x() = [PencilArray{FFT}(undef, plan.pen_x) for _ in 1:nvel]
+    fac = PencilArray{real(FFT)}(undef, npen)
+    fac_half = PencilArray{real(FFT)}(undef, npen)
+    gridξ0 = spectral_grid(plan)
+    if ndims(gridξ0) == 3
+        @. fac = exp(-param.ν * Δt * (gridξ0.x^2 + gridξ0.y^2 + gridξ0.z^2))
+        @. fac_half = exp(-0.5 * param.ν * Δt * (gridξ0.x^2 + gridξ0.y^2 + gridξ0.z^2))
+    else
+        @. fac = exp(-param.ν * Δt * (gridξ0.x^2 + gridξ0.y^2))
+        @. fac_half = exp(-0.5 * param.ν * Δt * (gridξ0.x^2 + gridξ0.y^2))
+    end
     return NumModelRK4Imp{typeof(f),typeof(param),typeof(plan)}(
         f, param, Δt, niter, freqbckp, plan, SuperfluidDynamics.ξmax_global(plan), writers,
         buf_last(), buf_last(), buf_last(), buf_last(), buf_last(), buf_last(), buf_last(),
         PencilArray{FFT}(undef, npen),
-        buf_x(), buf_x(), buf_x(), PencilArray{FFT}(undef, plan.pen_x))
+        buf_x(), buf_x(), buf_x(), PencilArray{FFT}(undef, plan.pen_x),
+        fac, fac_half)
 end
 
 function Base.show(io::IO, n::NumModelRK4Imp)
@@ -225,7 +240,7 @@ In-place. Dimension-agnostic (2D or 3D).
 function project!(n::NumModelRK4Imp, u_hat)
     gridξ = spectral_grid(n.plan)
     # div = i k · û
-    d = similar(u_hat[1])
+    d = n.div_hat
     @. d = gridξ[1] * u_hat[1]
     for i in 2:ndims(gridξ)
         @. d += gridξ[i] * u_hat[i]
@@ -309,9 +324,9 @@ end
 
 Nonlinear (advective) part of the incompressible NS RHS, returned in
 spectral form. For a divergence-free field the advection term
-`-P(u × ∇×u)` equals `-P((u·∇)u)` (vector identity), and the scheme
-integrates `∂t u = νΔu - P(u × ω)`. This computes `k_hat = P(u × ω)` (i.e. the
-negative of the advective term); `timeStep!` adds `+Δt·k_hat` to `u_hat`.
+`P(u × ∇×u)` equals `-P((u·∇)u)` (vector identity), and the scheme
+integrates `∂t u = νΔu + P(u × ω)`. This computes `k_hat = P(u × ω)`;
+`timeStep!` advances the state with IFRK4.
 
 `u_hat` is the current spectral velocity (last-pencil layout); `k_hat` is
 the output spectral RHS (last-pencil layout).
@@ -341,7 +356,7 @@ pen_x layout). Diagnostic only.
 """
 function divergence(n::NumModelRK4Imp)
     gridξ = spectral_grid(n.plan)
-    d = similar(n.u_hat[1])
+    d = n.div_hat
     @. d = gridξ[1] * n.u_hat[1]
     for i in 2:ndims(gridξ)
         @. d += gridξ[i] * n.u_hat[i]
@@ -355,40 +370,31 @@ function timeStep!(n::NumModelRK4Imp)
     plan = n.plan
     Δt = n.Δt
     nvel = length(n.f.u)
+    fac, fac_half = n.fac, n.fac_half
     # û = FFT(u)
     mul_all!(n.u_hat, plan, n.f.u)
     # k1 = rhs(u)
     rhs!(n, n.u_hat, n.k1)
-    # k2 = rhs(u + Δt/2 k1)   (stages kept in spectral layout)
+    # Stage 2 (IFRK4, t + Δt/2)
     for i in 1:nvel
-        @. n.uk_hat[i] = n.u_hat[i] + Δt / 2 * n.k1[i]
+        @. n.uk_hat[i] = (n.u_hat[i] + (Δt / 2) * n.k1[i]) * fac_half
     end
     rhs!(n, n.uk_hat, n.k2)
-    # k3 = rhs(u + Δt/2 k2)
+    # Stage 3 (IFRK4, t + Δt/2)
     for i in 1:nvel
-        @. n.uk_hat[i] = n.u_hat[i] + Δt / 2 * n.k2[i]
+        @. n.uk_hat[i] = n.u_hat[i] * fac_half + (Δt / 2) * n.k2[i]
     end
     rhs!(n, n.uk_hat, n.k3)
-    # k4 = rhs(u + Δt k3)
+    # Stage 4 (IFRK4, t + Δt)
     for i in 1:nvel
-        @. n.uk_hat[i] = n.u_hat[i] + Δt * n.k3[i]
+        @. n.uk_hat[i] = (n.u_hat[i] * fac_half + Δt * n.k3[i]) * fac_half
     end
     rhs!(n, n.uk_hat, n.k4)
-    # combine + implicit viscosity (spectral multiplier)
-    gridξ = spectral_grid(plan)
-    νdt = n.param.ν * Δt
-    if ndims(gridξ) == 3
-        for i in 1:nvel
-            @. n.u_hat[i] += Δt * (n.k1[i] / 6 + n.k2[i] / 3 + n.k3[i] / 3 +
-                                   n.k4[i] / 6)
-            @. n.u_hat[i] *= exp(-νdt * (gridξ.x^2 + gridξ.y^2 + gridξ.z^2))
-        end
-    else
-        for i in 1:nvel
-            @. n.u_hat[i] += Δt * (n.k1[i] / 6 + n.k2[i] / 3 + n.k3[i] / 3 +
-                                   n.k4[i] / 6)
-            @. n.u_hat[i] *= exp(-νdt * (gridξ.x^2 + gridξ.y^2))
-        end
+    # Combine (IFRK4)
+    for i in 1:nvel
+        @. n.u_hat[i] = n.u_hat[i] * fac +
+                         (Δt / 6) * (n.k1[i] * fac + 2 * n.k2[i] * fac_half +
+                                     2 * n.k3[i] * fac_half + n.k4[i])
     end
     # final projection (div u = 0)
     project!(n, n.u_hat)

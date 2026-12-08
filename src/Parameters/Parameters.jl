@@ -8,7 +8,7 @@ export BdGParameters
 """
 $(TYPEDEF)
 
-Parameters to compute Gross-Pitarvskii equations.
+Parameters to compute Gross-Pitaevskii equations.
 
 It contains the following informations:
 

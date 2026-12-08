@@ -1,5 +1,5 @@
 """
-    NumModelGPRK(f, param, Δt, niter, freqbckp; stepper="RK4", filter=:product)
+    NumModelGPRK(f, param, Δt, niter, freqbckp; stepper="RK4", filter=:product, plantype=FFTPlan())
 
 Explicit Runge-Kutta integrator for the time-dependent Gross-Pitaevskii
 equation, in 2D and 3D:
@@ -13,13 +13,15 @@ where `V` is the external potential, `β` the interaction strength and
 - `"RK2"` — explicit midpoint (2nd order);
 - `"RK4"` — classical 4-stage RK (4th order).
 
+`plantype` selects the spatial derivative discretization (`FFTPlan()`,
+`FiniteDifferencePlan()`, or `CompactPlan()`).
 
 `filter` places the 2/3-rule filter, which zeroes the modes above
-`(2/3)·k_max`:
+`(2/3)·k_max` (only available with `plantype=FFTPlan()`):
 
 - `:product` — filter the nonlinear term `(V + β|ϕ|²)ϕ` inside every stage;
 - `:solution` — filter the state after each step;
-- `:none` — no filter.
+- `:none` — no filter (required when `plantype` is not `FFTPlan()`).
 """
 mutable struct NumModelGPRK{F,P,Plan} <: AbstractNumModel{F,P,Plan}
     f::F
@@ -44,27 +46,37 @@ mutable struct NumModelGPRK{F,P,Plan} <: AbstractNumModel{F,P,Plan}
     k4::PencilArray
     "physical-space scratch for the filtered nonlinear term (same layout as f.ϕ)."
     nl::PencilArray
-    "spectral scratch (last-pencil layout) for filtering."
-    shat::PencilArray
+    "spectral scratch (last-pencil layout) for filtering (or `nothing` for non-FFT plans)."
+    shat::Union{PencilArray,Nothing}
     s::PencilArray
 end
 
 function NumModelGPRK(f::AbstractField,
                       param::AbstractParameters,
                       Δt::Real, niter::Integer, freqbckp::Integer;
-                      stepper::String="RK4", filter::Symbol=:product)
+                      stepper::String="RK4", filter::Symbol=:product,
+                      plantype::PlanType=FFTPlan())
     filter in (:product, :solution, :none) ||
         throw(ArgumentError("NumModelGPRK filter $(filter) unknown (use :product, :solution or :none)."))
+    if filter !== :none && !(plantype isa FFTPlan)
+        throw(ArgumentError("NumModelGPRK with filter=$(filter) requires FFTPlan(); use filter=:none with $(typeof(plantype))."))
+    end
     gf = GradientField(f; rotation=true)
-    plan = Plan(f)
+    plan = Plan(f; t=plantype)
     writer = WriterVTK(f); saver = WriterSave(f)
     writers = WriterCollection([writer, saver])
     bfun() = similar(f.ϕ)
-    npen = getfield(SuperfluidDynamics, :last_pencil)(plan)
-    shat = PencilArray{eltype(f.ϕ)}(undef, npen)
+    if plan isa AbstractFFTPlan
+        npen = getfield(SuperfluidDynamics, :last_pencil)(plan)
+        shat = PencilArray{eltype(f.ϕ)}(undef, npen)
+        ξmax = SuperfluidDynamics.ξmax_global(plan)
+    else
+        shat = nothing
+        ξmax = Inf
+    end
     return NumModelGPRK{typeof(f),typeof(param),typeof(plan)}(
         f, gf, param, Δt, niter, freqbckp, stepper, plan,
-        SuperfluidDynamics.ξmax_global(plan), filter, writers,
+        ξmax, filter, writers,
         bfun(), bfun(), bfun(), bfun(), bfun(), shat, bfun())
 end
 

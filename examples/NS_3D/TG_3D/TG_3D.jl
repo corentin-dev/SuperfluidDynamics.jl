@@ -3,7 +3,7 @@ using SuperfluidDynamics
 # =====================================================================
 # 3D Navier-Stokes — Taylor-Green vortex, semi-implicit RK4
 #
-# du/dt = ν Δu - P(u × ∇×u),  ∇·u = 0
+# du/dt = ν Δu + P(u × ∇×u),  ∇·u = 0
 # viscosity handled implicitly as exp(-ν Δt |k|²), advection explicit (RK4)
 #
 # The lowest energy mode (1,1,1) decays at rate 2ν|k|² = 2ν (2π/L)²·3 with
@@ -36,13 +36,13 @@ field = Field(grid, ComplexField(); ndims=3)
 nummodel = NumModelRK4Imp(field, param, Δt, niter, freqbckp)
 println(nummodel)
 # initialisation: 3D Taylor-Green vortex
-taylor_green!(field, grid.x, grid.y, grid.z)
+taylor_green!(field)
 # solving
 res = solve!(nummodel; plot=false)
 
 # diagnostics: final energy and divergence
-E0 = res[1][4]
-E = res[end][4]
+E0 = res[1][6]
+E = res[end][6]
 d = SuperfluidDynamics.divergence(nummodel)
 println("E0 = $(E0), E = $(E), decay = $(E / E0)")
 println("max |div u| = $(maximum(abs.(parent(d))))")

@@ -229,14 +229,17 @@ end
 _to_host(a::Array) = a
 _to_host(a) = Array(a)
 
+_copy_from_host!(dest::Array, src) = copyto!(dest, src)
+_copy_from_host!(dest, src) = copyto!(dest, Vector{eltype(dest)}(src))
+
 # Apply the operator to a stacked vector [u; v] (as used by the LinearMap).
 # The package derivative machinery operates on PencilArrays, so the views are
 # copied into the scratch arrays `n.utmp`/`n.vtmp` (same layout as f.ϕ).
 function _bdg_apply!(n::NumModelBdG, out, x)
     ψp = n.f.ϕ
     N = length(parent(ψp))
-    copyto!(parent(n.utmp), view(x, 1:N))
-    copyto!(parent(n.vtmp), view(x, N+1:2N))
+    _copy_from_host!(parent(n.utmp), view(x, 1:N))
+    _copy_from_host!(parent(n.vtmp), view(x, N+1:2N))
     bdg_apply!(n, out, n.utmp, n.vtmp)
     return vcat(vec(_to_host(parent(out[1]))), vec(_to_host(parent(out[2]))))
 end
@@ -384,8 +387,8 @@ renormalize to s = 1, return sorted by increasing ω.
 function bdg_output(n::NumModelBdG, ωs, ev; zero_ov=0.9, ψ=parent(n.f.ϕ))
     # `ψ` is the stationary state matching the layout of `ev`: the local data on one
     # rank (default), or the full replicated array when the eigenvectors are global
-    # (distributed solve).
-    ψp = ψ
+    # (distributed solve). Move to host when comparing against host Arpack eigenvectors.
+    ψp = _to_host(ψ)
     N = length(ψp)
     ψn = sqrt(sum(abs2, ψp))
     dv = n.f.g.Δx * n.f.g.Δy * (ndims(ψp) == 3 ? n.f.g.Δz : 1.0)

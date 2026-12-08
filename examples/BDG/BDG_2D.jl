@@ -6,15 +6,15 @@
 # amplitude $(u, v)$ of a small perturbation $ψ = ψ_0 + u + v^*$,
 
 # ```math
-# \begin{pmatrix} H & K \\ -K^* & -H \end{pmatrix}
-# \binom{u}{v^*} = ω \binom{u}{v^*},
+# \begin{pmatrix} H & -K \\ K^* & -H^* \end{pmatrix}
+# \binom{u}{v} = ω \binom{u}{v},
 # \qquad
 # H = -\tfrac{1}{2}\nabla^2 + V + 2β|ψ_0|^2 - μ - iΩ L_z,\quad
 # K = β\,ψ_0^2
 # ```
 
 # where $ψ_0$ is the stationary condensate and $μ$ its chemical potential.
-# The solver is **matrix-free**: `H u - K v` and `K^* u - H v` are applied on the
+# The solver is **matrix-free**: `H u - K v` and `K^* u - H^* v` are applied on the
 # fly with the package's own derivative machinery and the eigensystem is
 # diagonalised by ARPACK (`which=:SM`, smallest $|ω|$). The two Goldstone zero
 # modes (phase and particle-number conservation) are rejected by their overlap
@@ -45,15 +45,14 @@ WGLMakie.Bonito.Page(; exportable=true, offline=true) # hide
 # $\{ω_x, ω_y, 2ω_x, ω_x+ω_y, \dots\}$.
 
 grid = Grid((20, 20), ((-6.0, 6.0), (-6.0, 6.0)))
-field = Field(grid, ComplexField())
-X = reshape(vec(field.x), :, 1); Y = reshape(vec(field.y), 1, :)
+field = Field(grid, ComplexField(); mpi_topo=mpi_topo)
 ωx, ωy = 1.0, sqrt(2.0)
 
 # The discrete ground state of the anisotropic oscillator is
 # ``ψ_0 ∝ exp(-ω_x x²/2 - ω_y y²/2)``; we normalise it:
 
-field.ϕ .= exp.(-ωx * X.^2 / 2 .- ωy * Y.^2 / 2)
-field.ϕ ./= sqrt(sum(abs2.(parent(field.ϕ))) * grid.Δx * grid.Δy)
+@. field.ϕ = exp(-ωx * field.x^2 / 2 - ωy * field.y^2 / 2)
+normalize!(field)
 
 # We build the potential and the BdG parameters:
 

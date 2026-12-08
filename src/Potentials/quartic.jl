@@ -1,7 +1,7 @@
 """
 $(TYPEDEF)
 
-Represents a quadratic potential. It can be used for [`GrossPitaevskiiParameters`](@ref).
+Represents a quartic-quadratic potential. It can be used for [`GrossPitaevskiiParameters`](@ref).
 It has the following form:
 ```math
 \\dfrac{1}{2}(1-α)\\left(

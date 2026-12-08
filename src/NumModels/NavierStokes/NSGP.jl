@@ -221,7 +221,7 @@ function NumModelNSGP(fgp::AbstractField,
     writer = WriterVTK(fns)
     saver = WriterSave(fns)
     writers = WriterCollection([writer, saver])
-    writer_gp = WriterVTK(fgp)
+    writer_gp = WriterVTK(fgp, "GPS_gp.pvd")
     saver_gp = WriterSave(fgp)
     writers_gp = WriterCollection([writer_gp, saver_gp])
     CG = eltype(fgp.ϕ.data)
@@ -403,11 +403,11 @@ function _gauss_smooth!(n::NumModelNSGP, uhat)
     ξmax = n.ξmax
     if ndims(gridξ) == 3
         wvn = @. ksq(gridξ.x, gridξ.y, gridξ.z)
-        filt = @. ifelse(wvn < ξmax, exp(-wvn / kreg2), 0.0)
     else
         wvn = @. ksq(gridξ.x, gridξ.y)
-        filt = @. ifelse(wvn < ξmax, exp(-wvn / kreg2), 0.0)
     end
+    z0 = zero(eltype(wvn))
+    filt = @. ifelse(wvn < ξmax, exp(-wvn / kreg2), z0)
     for i in 1:length(uhat)
         @. uhat[i] *= filt
     end
@@ -507,7 +507,11 @@ function compute_u_adv_Fns!(n::NumModelNSGP, phihat, uhat)
     # project u_s^reg (divergence-free superflow), then back to physical
     _project_spectral!(n, n.us_hat)
     ldiv_all!(n.us_phys, plan, n.us_hat)
-    ldiv_all!(n.omega_phys, plan, n.omega_hat)
+    if is3
+        ldiv_all!(n.omega_phys, plan, n.omega_hat)
+    else
+        ldiv_all!(n.omega_phys[2], plan, n.omega_hat[2])
+    end
 
     # ---------- 3. counterflow w = v_n - v_s^reg ----------
     ldiv_all!(n.u_phys, plan, uhat)
@@ -537,7 +541,8 @@ function compute_u_adv_Fns!(n::NumModelNSGP, phihat, uhat)
         @. CV = p.betaNS * p.F^2 * p.ρn * p.ρs / cUV
         wO = w1 .* o1 .+ w2 .* o2 .+ w3 .* o3
         # projection factor w·Ω/|Ω|², guarded where |Ω|²≈0 (limit: w_p → w)
-        fac = ifelse.(Om2 .> 1e-30, wO ./ Om2, 0.0)
+        eps_om = RT(1e-30)
+        fac = ifelse.(Om2 .> eps_om, wO ./ Om2, zero(RT))
         wp1 = @. w1 - fac * o1
         wp2 = @. w2 - fac * o2
         wp3 = @. w3 - fac * o3
@@ -736,7 +741,11 @@ function calc_nlk_NS_coupled!(n::NumModelNSGP, uhat, out)
     else
         @. n.omega_hat[2] = 1im * (gridξ.x * uhat[2] - gridξ.y * uhat[1])
     end
-    ldiv_all!(n.omega_phys, plan, n.omega_hat)
+    if is3
+        ldiv_all!(n.omega_phys, plan, n.omega_hat)
+    else
+        ldiv_all!(n.omega_phys[2], plan, n.omega_hat[2])
+    end
     # rhs = u × ω  (physical, pen_x)
     if is3
         cross!(n.ns_rhs, n.u_phys, n.omega_phys)
@@ -859,4 +868,11 @@ function timeStep!(n::NumModelNSGP)
     ldiv_all!(n.fns.u, plan, n.u_hat)
     ldiv_all!(n.fgp.ϕ, plan, n.phihat)
     return 0
+end
+
+function _write_backup!(n::NumModelNSGP; prefix::AbstractString="res",
+                        istep::Integer=0, Δt::Real=1)
+    write!(n.writers; prefix=prefix, istep=istep, Δt=Δt)
+    write!(n.writers_gp; prefix="$(prefix)_gp", istep=istep, Δt=Δt)
+    return nothing
 end

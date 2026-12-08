@@ -43,7 +43,7 @@ struct PotentialQuadratic{F} <: AbstractPotential{F}
     """
     $(TYPEDSIGNATURES)
 
-    Returns a `PotentialQuarticQuadratic` potential.
+    Returns a `PotentialQuadratic` potential.
     """
     function PotentialQuadratic(f::F; α::Real=0, γx::Real=1, γy::Real=1,
                                 γz::Real=1) where {F<:AbstractField{N,1,FT,FFT,A}} where {N,

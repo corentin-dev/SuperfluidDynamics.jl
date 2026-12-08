@@ -30,8 +30,8 @@ WGLMakie.Bonito.Page(; exportable=true, offline=true) # hide
 # Each is a complex vector field (``u_n`` and ``u_s``):
 
 grid = Grid((48, 36), ((-4, 4), (-5, 5)))
-fn = Field(grid, ComplexField(); ndims=2)   # normal fluid
-fs = Field(grid, ComplexField(); ndims=2)   # superfluid
+fn = Field(grid, ComplexField(); ndims=2, mpi_topo=mpi_topo)   # normal fluid
+fs = Field(grid, ComplexField(); ndims=2, mpi_topo=mpi_topo)   # superfluid
 
 # ## Initialisation
 
@@ -39,10 +39,10 @@ fs = Field(grid, ComplexField(); ndims=2)   # superfluid
 # slightly different wavelengths:
 
 kx = 2π / grid.Lx; ky = 2π / grid.Ly
-@. fn.ux = sin(ky * fn.y) * cos(kx * fn.x)
-@. fn.uy = -cos(ky * fn.y) * sin(kx * fn.x)
-@. fs.ux = 0.7 * cos(ky * fs.y) * sin(kx * fs.x)
-@. fs.uy = 0.7 * sin(ky * fs.y) * cos(kx * fs.x)
+@. fn.ux = sin(kx * fn.x) * cos(ky * fn.y)
+@. fn.uy = -(kx / ky) * cos(kx * fn.x) * sin(ky * fn.y)
+@. fs.ux = 0.7 * cos(kx * fs.x) * sin(ky * fs.y)
+@. fs.uy = -0.7 * (kx / ky) * sin(kx * fs.x) * cos(ky * fs.y)
 
 # ## Parameters
 
@@ -69,7 +69,7 @@ model = NumModelHVBK(fn, fs, param, Δt, niter, freqbckp; stepper="RK2")
 function vorticity(model, f, uhat, tmp, out) # hide
     g = SuperfluidDynamics.spectral_grid(model.plan)
     @. tmp[2] = 1im * (g.x * uhat[2] - g.y * uhat[1])
-    SuperfluidDynamics.ldiv_all!(out, model.plan, tmp)
+    SuperfluidDynamics.ldiv_all!(out[2], model.plan, tmp[2])
     return real(parent(out[2]))
 end # hide
 

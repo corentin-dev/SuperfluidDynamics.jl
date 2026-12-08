@@ -1929,3 +1929,161 @@ end
         end
     end
 end
+
+@testset "FiniteDifferencePlan(order) in 2D and 3D" begin
+    @test_throws ArgumentError FiniteDifferencePlan(; order=3)
+
+    g2 = Grid((32, 32), ((0, 2π), (0, 2π)))
+    f2 = Field(g2, ComplexField())
+    @. f2.ϕ = sin(2 * f2.x) * cos(f2.y)
+    gf2 = GradientField(f2)
+    errs2 = Float64[]
+    for o in (2, 4, 6, 8)
+        p2 = Plan(f2; t=FiniteDifferencePlan(; order=o))
+        @test p2.order == o
+        SuperfluidDynamics.computeDerivatives!(gf2, p2, f2.ϕ)
+        exact_dx = @. 2 * cos(2 * f2.x) * cos(f2.y)
+        push!(errs2, maximum(abs.(parent(gf2.dx) .- exact_dx)))
+    end
+    @test errs2[2] < errs2[1] * 0.1
+    @test errs2[3] < errs2[2] * 0.1
+    @test errs2[4] < errs2[3] * 0.1
+
+    g3 = Grid((24, 24, 24), ((0, 2π), (0, 2π), (0, 2π)))
+    f3 = Field(g3, ComplexField())
+    @. f3.ϕ = sin(f3.x) * cos(f3.y) * sin(2 * f3.z)
+    gf3 = GradientField(f3)
+    errs3 = Float64[]
+    for o in (2, 4, 6, 8)
+        p3 = Plan(f3; t=FiniteDifferencePlan(o))
+        @test p3.order == o
+        SuperfluidDynamics.computeDerivatives!(gf3, p3, f3.ϕ)
+        exact_ddz = @. -4 * sin(f3.x) * cos(f3.y) * sin(2 * f3.z)
+        push!(errs3, maximum(abs.(parent(gf3.ddz) .- exact_ddz)))
+    end
+    @test errs3[2] < errs3[1] * 0.1
+    @test errs3[3] < errs3[2] * 0.1
+    @test errs3[4] < errs3[3] * 0.1
+end
+
+@testset "NumModelGPRK with CompactPlan and FiniteDifferencePlan" begin
+    g = Grid((32, 32), ((-π, π), (-π, π)))
+    f0 = Field(g, ComplexField())
+    param0 = GrossPitaevskiiParameters(; coeffΔ=-0.5, β=1.0, pot=PotentialZero(f0))
+    @test_throws ArgumentError NumModelGPRK(f0, param0, 1e-3, 1, 1;
+                                            filter=:product, plantype=CompactPlan())
+    @test_throws ArgumentError NumModelGPRK(f0, param0, 1e-3, 1, 1;
+                                            filter=:solution, plantype=FiniteDifferencePlan())
+
+    for pt in (CompactPlan(), FiniteDifferencePlan(; order=6))
+        f = Field(g, ComplexField())
+        @. f.ϕ = exp(im * (f.x + f.y))
+        param = GrossPitaevskiiParameters(; coeffΔ=-0.5, β=0.0, Ω=0.0, pot=PotentialZero(f))
+        m = NumModelGPRK(f, param, 1e-3, 10, 100; stepper="RK4", filter=:none, plantype=pt)
+        n0 = norm(f)
+        for _ in 1:10
+            SuperfluidDynamics.timeStep!(m)
+        end
+        @test norm(f) ≈ n0 rtol = 1e-8
+        @test all(isfinite, parent(f.ϕ))
+    end
+end
+
+@testset "Two-fluid dual backups in solve! (NSGP and HVBK)" begin
+    g = Grid((16, 16), ((-4.0, 4.0), (-4.0, 4.0)))
+    kx = 2π / g.Lx; ky = 2π / g.Ly
+
+    mktempdir() do dir
+        cd(dir) do
+            fgp = Field(g, ComplexField())
+            fns = Field(g, ComplexField(); ndims=2)
+            @. fgp.ϕ = exp(-0.5 * (fgp.x^2 + fgp.y^2))
+            @. fns.ux = 0.2 * sin(kx * fns.x) * cos(ky * fns.y)
+            @. fns.uy = -0.2 * (kx / ky) * cos(kx * fns.x) * sin(ky * fns.y)
+            p_nsgp = NSGPParameters(; α=-0.02, ν=0.01, β=1.0, ρn=0.5, ρs=0.5,
+                                    Btab=0.4, Bptab=0.1, ξ=1.0, ε2=0.05)
+            m_nsgp = NumModelNSGP(fgp, fns, p_nsgp, 1e-3, 1, 1)
+            solve!(m_nsgp; plot=false)
+            @test isfile("res-1.h5")
+            @test isfile("res_gp-1.h5")
+            @test isfile("GPS.pvd")
+            @test isfile("GPS_gp.pvd")
+        end
+    end
+
+    mktempdir() do dir
+        cd(dir) do
+            fn = Field(g, ComplexField(); ndims=2)
+            fs = Field(g, ComplexField(); ndims=2)
+            @. fn.ux = sin(kx * fn.x) * cos(ky * fn.y)
+            @. fn.uy = -(kx / ky) * cos(kx * fn.x) * sin(ky * fn.y)
+            @. fs.ux = 0.5 * sin(kx * fs.x) * cos(ky * fs.y)
+            @. fs.uy = -0.5 * (kx / ky) * cos(kx * fs.x) * sin(ky * fs.y)
+            p_hvbk = HVBKParameters(; ν=0.01, νs=0.001, rb=1.0, ρn=1.0, ρs=1.0)
+            m_hvbk = NumModelHVBK(fn, fs, p_hvbk, 1e-3, 1, 1)
+            solve!(m_hvbk; plot=false)
+            @test isfile("res-1.h5")
+            @test isfile("res_s-1.h5")
+            @test isfile("GPS.pvd")
+            @test isfile("GPS_s.pvd")
+        end
+    end
+end
+
+@testset "NSGP Float32 precision preservation (2D and 3D)" begin
+    for dims in ((16, 16), (8, 8, 8))
+        nd = length(dims)
+        bounds = ntuple(_ -> (-4.0f0, 4.0f0), nd)
+        g = Grid(dims, bounds; FT=Float32)
+        fgp = Field(g, ComplexField())
+        fns = Field(g, ComplexField(); ndims=nd)
+        @. fgp.ϕ = ComplexF32(exp(-0.5f0 * (fgp.x^2 + fgp.y^2)))
+        @. fns.ux = 0.1f0 * sin(fgp.x) * cos(fgp.y)
+        @. fns.uy = -0.1f0 * cos(fgp.x) * sin(fgp.y)
+        if nd == 3
+            @. fns.uz = 0.0f0
+        end
+        p = NSGPParameters(; α=-0.02f0, ν=0.01f0, β=1.0f0, ρn=0.5f0, ρs=0.5f0,
+                           Btab=0.4f0, Bptab=0.1f0, ξ=1.0f0, ε2=0.05f0)
+        m = NumModelNSGP(fgp, fns, p, 1f-3, 2, 100; stepper="RK2Imp")
+        for _ in 1:2
+            SuperfluidDynamics.timeStep!(m)
+        end
+        @test eltype(parent(fgp.ϕ)) === ComplexF32
+        @test eltype(parent(fns.ux)) === ComplexF32
+        @test eltype(parent(m.uadv_phys[1])) === ComplexF32
+        @test all(isfinite, parent(fgp.ϕ))
+        @test all(isfinite, parent(fns.ux))
+    end
+end
+
+@testset "BdG on GPU arrays matches CPU" begin
+    have_gpu_bdg = try
+        using CUDA
+        CUDA.ndevices() > 0
+    catch
+        false
+    end
+    if have_gpu_bdg
+        using CUDA
+        CUDA.device!(0)
+        ωx, ωy = 1.0, sqrt(2.0)
+        res = map((Array, CuArray)) do A
+            g = Grid((20, 20), ((-6.0, 6.0), (-6.0, 6.0)); array_type=A)
+            f = Field(g, ComplexField())
+            @. f.ϕ = exp(-ωx * f.x^2 / 2 - ωy * f.y^2 / 2)
+            normalize!(f)
+            pot = PotentialQuadratic(f; γx=ωx, γy=ωy^2)
+            param = BdGParameters(; coeffΔ=-0.5, β=0.0, pot=pot, Ω=0.0)
+            nb = NumModelBdG(f, param, 1, 1; nev=3)
+            SuperfluidDynamics.timeStep!(nb)
+            nb.ωs
+        end
+        CUDA.synchronize()
+        @test length(res[2]) == 3
+        @test maximum(abs.(res[2] .- res[1])) < 1e-10
+        @test all(abs.(res[2] .- [ωx, ωy, 2ωx]) .< 1e-2)
+    else
+        @info "No CUDA device: skipping BdG GPU test"
+    end
+end

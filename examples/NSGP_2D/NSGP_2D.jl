@@ -33,8 +33,8 @@ WGLMakie.Bonito.Page(; exportable=true, offline=true) # hide
 
 n = 64
 grid = Grid((n, n), ((-8, 8), (-8, 8)))
-fgp = Field(grid, ComplexField(); ndims=2)
-fns = Field(grid, ComplexField(); ndims=2)
+fgp = Field(grid, ComplexField(); mpi_topo=mpi_topo)
+fns = Field(grid, ComplexField(); ndims=2, mpi_topo=mpi_topo)
 
 # ## Initialisation
 
@@ -44,14 +44,12 @@ fns = Field(grid, ComplexField(); ndims=2)
 # The normal fluid starts from a weak Taylor-Green background.
 
 a, α = 0.8, -0.02
-X = vec(grid.x); Y = vec(grid.y)
-X2 = reshape(X, :, 1); Y2 = reshape(Y, 1, :)
-r2 = X2.^2 .+ Y2.^2
-fgp.ϕ .= (sqrt.(r2) ./ sqrt.(r2 .+ a^2)) .* exp.(1im * atan.(Y2, X2))
+@. fgp.ϕ = (sqrt(fgp.x^2 + fgp.y^2) / sqrt(fgp.x^2 + fgp.y^2 + a^2)) *
+            exp(1im * atan(fgp.y, fgp.x))
 
 kx = 2π / grid.Lx; ky = 2π / grid.Ly
-@. fns.ux = 0.3 * sin(ky * fns.y) * cos(kx * fns.x)
-@. fns.uy = -0.3 * cos(ky * fns.y) * sin(kx * fns.x)
+@. fns.ux = 0.3 * sin(kx * fns.x) * cos(ky * fns.y)
+@. fns.uy = -0.3 * (kx / ky) * cos(kx * fns.x) * sin(ky * fns.y)
 
 # ## Parameters
 
@@ -77,7 +75,8 @@ model = NumModelNSGP(fgp, fns, param, Δt, niter, freqbckp; stepper="RK2Imp")
 function normal_vorticity(fns) # hide
     pl = SuperfluidDynamics.Plan(fns)
     g = SuperfluidDynamics.spectral_grid(pl)
-    uhat = [similar(fns.ux) for _ in 1:2]
+    npen = SuperfluidDynamics.last_pencil(pl)
+    uhat = [SuperfluidDynamics.PencilArrays.PencilArray{eltype(fns.ux)}(undef, npen) for _ in 1:2]
     SuperfluidDynamics.mul_all!(uhat, pl, fns.u)
     ωh = @. 1im * (g.x * uhat[2] - g.y * uhat[1])
     ω = similar(fns.ux)

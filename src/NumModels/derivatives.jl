@@ -145,12 +145,12 @@ end
 ## 2D
 function computeDerivatives!(gf::GradientField2D, p::AbstractFDPlan, ϕt::AbstractArray)
     # x direction
-    computedxddx!(parent(ϕt), parent(gf.dx), parent(gf.ddx), p.Δx; order=6)
+    computedxddx!(parent(ϕt), parent(gf.dx), parent(gf.ddx), p.Δx; order=p.order)
     # y direction
     transpose!(p.ϕytmp, ϕt)
     dϕytmp = similar(p.ϕytmp)
     ddϕytmp = similar(p.ϕytmp)
-    computedyddy!(parent(p.ϕytmp), parent(dϕytmp), parent(ddϕytmp), p.Δy; order=6)
+    computedyddy!(parent(p.ϕytmp), parent(dϕytmp), parent(ddϕytmp), p.Δy; order=p.order)
     transpose!(gf.dy, dϕytmp)
     transpose!(gf.ddy, ddϕytmp)
     return nothing
@@ -160,13 +160,13 @@ function computeDerivatives!(gf::GradientRotField2D, p::AbstractFDPlan, ϕt::Abs
     grid = localgrid(p.pen_x, (p.f.g.x, p.f.g.y))
     x, y = grid.x, grid.y
     # x direction
-    computedxddx!(parent(ϕt), parent(gf.dx), parent(gf.ddx), p.Δx; order=6)
+    computedxddx!(parent(ϕt), parent(gf.dx), parent(gf.ddx), p.Δx; order=p.order)
     gf.rx .= y .* gf.dx
     # y direction
     transpose!(p.ϕytmp, ϕt)
     dϕytmp = similar(p.ϕytmp)
     ddϕytmp = similar(p.ϕytmp)
-    computedyddy!(parent(p.ϕytmp), parent(dϕytmp), parent(ddϕytmp), p.Δy; order=6)
+    computedyddy!(parent(p.ϕytmp), parent(dϕytmp), parent(ddϕytmp), p.Δy; order=p.order)
     transpose!(gf.dy, dϕytmp)
     transpose!(gf.ddy, ddϕytmp)
     dϕytmp = nothing
@@ -180,19 +180,19 @@ end
 
 function computeDerivatives!(gf::GradientField3D, p::AbstractFDPlan, ϕt::AbstractArray)
     # x direction
-    computedxddx!(parent(ϕt), parent(gf.dx), parent(gf.ddx), p.Δx; order=6)
+    computedxddx!(parent(ϕt), parent(gf.dx), parent(gf.ddx), p.Δx; order=p.order)
     # y direction
     transpose!(p.ϕytmp, ϕt)
     dϕytmp = similar(p.ϕytmp)
     ddϕytmp = similar(p.ϕytmp)
-    computedyddy!(parent(p.ϕytmp), parent(dϕytmp), parent(ddϕytmp), p.Δy; order=6)
+    computedyddy!(parent(p.ϕytmp), parent(dϕytmp), parent(ddϕytmp), p.Δy; order=p.order)
     transpose!(gf.dy, dϕytmp)
     transpose!(gf.ddy, ddϕytmp)
     # z direction
     transpose!(p.ϕztmp, p.ϕytmp)
     dϕztmp = similar(p.ϕztmp)
     ddϕztmp = similar(p.ϕztmp)
-    computedzddz!(parent(p.ϕztmp), parent(dϕztmp), parent(ddϕztmp), p.Δz; order=6)
+    computedzddz!(parent(p.ϕztmp), parent(dϕztmp), parent(ddϕztmp), p.Δz; order=p.order)
     transpose!(dϕytmp, dϕztmp)
     transpose!(ddϕytmp, ddϕztmp)
     transpose!(gf.dz, dϕytmp)
@@ -209,13 +209,13 @@ function computeDerivatives!(gf::GradientRotField3D, p::AbstractFDPlan, ϕt::Abs
     # x direction
     grid = localgrid(p.pen_x, (p.f.g.x, p.f.g.y, p.f.g.z))
     x, y = grid.x, grid.y
-    computedxddx!(parent(ϕt), parent(gf.dx), parent(gf.ddx), p.Δx; order=6)
+    computedxddx!(parent(ϕt), parent(gf.dx), parent(gf.ddx), p.Δx; order=p.order)
     gf.rx .= y .* gf.dx
     # y direction
     transpose!(p.ϕytmp, ϕt)
     dϕytmp = similar(p.ϕytmp)
     ddϕytmp = similar(p.ϕytmp)
-    computedyddy!(parent(p.ϕytmp), parent(dϕytmp), parent(ddϕytmp), p.Δy; order=6)
+    computedyddy!(parent(p.ϕytmp), parent(dϕytmp), parent(ddϕytmp), p.Δy; order=p.order)
     transpose!(gf.dy, dϕytmp)
     transpose!(gf.ddy, ddϕytmp)
     gf.ry .= -x .* gf.dy
@@ -223,7 +223,7 @@ function computeDerivatives!(gf::GradientRotField3D, p::AbstractFDPlan, ϕt::Abs
     transpose!(p.ϕztmp, p.ϕytmp)
     dϕztmp = similar(p.ϕztmp)
     ddϕztmp = similar(p.ϕztmp)
-    computedzddz!(parent(p.ϕztmp), parent(dϕztmp), parent(ddϕztmp), p.Δz; order=6)
+    computedzddz!(parent(p.ϕztmp), parent(dϕztmp), parent(ddϕztmp), p.Δz; order=p.order)
     transpose!(dϕytmp, dϕztmp)
     transpose!(ddϕytmp, ddϕztmp)
     transpose!(gf.dz, dϕytmp)
@@ -854,111 +854,109 @@ function computeDerivatives!(gf::GradientRotField3D, p::PlanCompactGPU3D, ϕt::A
 end
 
 # Finite difference helper functions
-function computedxddx!(ϕt::AbstractArray{A,2}, dx::AbstractArray{A,2},
-                       ddx::AbstractArray{A,2}, Δx::Real; order::Integer=2) where {A}
+@views function computedxddx!(ϕt::AbstractArray{A,2}, dx::AbstractArray{A,2},
+                              ddx::AbstractArray{A,2}, Δx::Real; order::Integer=2) where {A}
     order in (2, 4, 6, 8) || throw(ArgumentError("computedxddx!: unsupported FD order $order (use 2, 4, 6 or 8)"))
     N = size(ϕt)
     nx = N[1]
     if order == 2
         for i in 1:nx
-            dx[i, :] = (ϕt[i % nx + 1, :] - ϕt[mod(i % nx - 2, nx) + 1, :]) / (2 * Δx)
-            ddx[i, :] = (-2 * ϕt[i, :] + ϕt[i % nx + 1, :] + ϕt[mod(i % nx - 2, nx) + 1, :]) /
-                        Δx^2
+            @. dx[i, :] = (ϕt[i % nx + 1, :] - ϕt[mod(i % nx - 2, nx) + 1, :]) / (2 * Δx)
+            @. ddx[i, :] = (-2 * ϕt[i, :] + ϕt[i % nx + 1, :] + ϕt[mod(i % nx - 2, nx) + 1, :]) /
+                           Δx^2
         end
     elseif order == 4
         for i in 1:nx
-            dx[i, :] = (-ϕt[(i + 1) % nx + 1, :] + 8 * ϕt[i % nx + 1, :] -
-                        8 * ϕt[mod(i % nx - 2, nx) + 1, :] + ϕt[mod(i % nx - 3, nx) + 1, :]) /
-                       (12 * Δx)
-            ddx[i, :] = (-30 * ϕt[i, :] - ϕt[(i + 1) % nx + 1, :] + 16 * ϕt[i % nx + 1, :] +
-                         16 * ϕt[mod(i % nx - 2, nx) + 1, :] -
-                         ϕt[mod(i % nx - 3, nx) + 1, :]) / (12 * Δx^2)
+            @. dx[i, :] = (-ϕt[(i + 1) % nx + 1, :] + 8 * ϕt[i % nx + 1, :] -
+                           8 * ϕt[mod(i % nx - 2, nx) + 1, :] + ϕt[mod(i % nx - 3, nx) + 1, :]) /
+                          (12 * Δx)
+            @. ddx[i, :] = (-30 * ϕt[i, :] - ϕt[(i + 1) % nx + 1, :] + 16 * ϕt[i % nx + 1, :] +
+                            16 * ϕt[mod(i % nx - 2, nx) + 1, :] -
+                            ϕt[mod(i % nx - 3, nx) + 1, :]) / (12 * Δx^2)
         end
     elseif order == 6
         for i in 1:nx
-            dx[i, :] = (ϕt[(i + 2) % nx + 1, :] - 9 * ϕt[(i + 1) % nx + 1, :] +
-                        45 * ϕt[i % nx + 1, :] - 45 * ϕt[mod(i % nx - 2, nx) + 1, :] +
-                        9 * ϕt[mod(i % nx - 3, nx) + 1, :] - ϕt[mod(i % nx - 4, nx) + 1, :]) /
-                       (60 * Δx)
-            ddx[i, :] = (-490 * ϕt[i, :] + 2 * ϕt[(i + 2) % nx + 1, :] -
-                         27 * ϕt[(i + 1) % nx + 1, :] + 270 * ϕt[i % nx + 1, :] +
-                         270 * ϕt[mod(i % nx - 2, nx) + 1, :] -
-                         27 * ϕt[mod(i % nx - 3, nx) + 1, :] +
-                         2 * ϕt[mod(i % nx - 4, nx) + 1, :]) / (180 * Δx^2)
+            @. dx[i, :] = (ϕt[(i + 2) % nx + 1, :] - 9 * ϕt[(i + 1) % nx + 1, :] +
+                           45 * ϕt[i % nx + 1, :] - 45 * ϕt[mod(i % nx - 2, nx) + 1, :] +
+                           9 * ϕt[mod(i % nx - 3, nx) + 1, :] - ϕt[mod(i % nx - 4, nx) + 1, :]) /
+                          (60 * Δx)
+            @. ddx[i, :] = (-490 * ϕt[i, :] + 2 * ϕt[(i + 2) % nx + 1, :] -
+                            27 * ϕt[(i + 1) % nx + 1, :] + 270 * ϕt[i % nx + 1, :] +
+                            270 * ϕt[mod(i % nx - 2, nx) + 1, :] -
+                            27 * ϕt[mod(i % nx - 3, nx) + 1, :] +
+                            2 * ϕt[mod(i % nx - 4, nx) + 1, :]) / (180 * Δx^2)
         end
     elseif order == 8
         for i in 1:nx
-            dx[i, :] = (-3 * ϕt[(i + 3) % nx + 1, :] + 32 * ϕt[(i + 2) % nx + 1, :] -
-                        168 * ϕt[(i + 1) % nx + 1, :] + 672 * ϕt[i % nx + 1, :]
-                        -
-                        672 * ϕt[mod(i % nx - 2, nx) + 1, :] +
-                        168 * ϕt[mod(i % nx - 3, nx) + 1, :] -
-                        32 * ϕt[mod(i % nx - 4, nx) + 1, :] +
-                        3 * ϕt[mod(i % nx - 5, nx) + 1, :]) / (840 * Δx)
-            ddx[i, :] = (-14350 * ϕt[i, :] - 9 * ϕt[(i + 3) % nx + 1, :] +
-                         128 * ϕt[(i + 2) % nx + 1, :] - 1008 * ϕt[(i + 1) % nx + 1, :] +
-                         8064 * ϕt[i % nx + 1, :]
-                         + 8064 * ϕt[mod(i % nx - 2, nx) + 1, :] -
-                         1008 * ϕt[mod(i % nx - 3, nx) + 1, :] +
-                         128 * ϕt[mod(i % nx - 4, nx) + 1, :] -
-                         9 * ϕt[mod(i % nx - 5, nx) + 1, :]) / (5040 * Δx^2)
+            @. dx[i, :] = (-3 * ϕt[(i + 3) % nx + 1, :] + 32 * ϕt[(i + 2) % nx + 1, :] -
+                           168 * ϕt[(i + 1) % nx + 1, :] + 672 * ϕt[i % nx + 1, :] -
+                           672 * ϕt[mod(i % nx - 2, nx) + 1, :] +
+                           168 * ϕt[mod(i % nx - 3, nx) + 1, :] -
+                           32 * ϕt[mod(i % nx - 4, nx) + 1, :] +
+                           3 * ϕt[mod(i % nx - 5, nx) + 1, :]) / (840 * Δx)
+            @. ddx[i, :] = (-14350 * ϕt[i, :] - 9 * ϕt[(i + 3) % nx + 1, :] +
+                            128 * ϕt[(i + 2) % nx + 1, :] - 1008 * ϕt[(i + 1) % nx + 1, :] +
+                            8064 * ϕt[i % nx + 1, :] +
+                            8064 * ϕt[mod(i % nx - 2, nx) + 1, :] -
+                            1008 * ϕt[mod(i % nx - 3, nx) + 1, :] +
+                            128 * ϕt[mod(i % nx - 4, nx) + 1, :] -
+                            9 * ϕt[mod(i % nx - 5, nx) + 1, :]) / (5040 * Δx^2)
         end
     end
     return nothing
 end
 
-function computedxddx!(ϕt::AbstractArray{A,3}, dx::AbstractArray{A,3},
-                       ddx::AbstractArray{A,3}, Δx::Real; order::Integer=2) where {A}
+@views function computedxddx!(ϕt::AbstractArray{A,3}, dx::AbstractArray{A,3},
+                              ddx::AbstractArray{A,3}, Δx::Real; order::Integer=2) where {A}
     order in (2, 4, 6, 8) || throw(ArgumentError("computedxddx!: unsupported FD order $order (use 2, 4, 6 or 8)"))
     N = size(ϕt)
     nx = N[1]
     if order == 2
         for i in 1:nx
-            dx[i, :, :] = (ϕt[i % nx + 1, :, :] - ϕt[mod(i % nx - 2, nx) + 1, :, :]) /
-                          (2 * Δx)
-            ddx[i, :, :] = (-2 * ϕt[i, :, :] + ϕt[i % nx + 1, :, :] +
-                            ϕt[mod(i % nx - 2, nx) + 1, :, :]) / Δx^2
+            @. dx[i, :, :] = (ϕt[i % nx + 1, :, :] - ϕt[mod(i % nx - 2, nx) + 1, :, :]) /
+                             (2 * Δx)
+            @. ddx[i, :, :] = (-2 * ϕt[i, :, :] + ϕt[i % nx + 1, :, :] +
+                               ϕt[mod(i % nx - 2, nx) + 1, :, :]) / Δx^2
         end
     elseif order == 4
         for i in 1:nx
-            dx[i, :, :] = (-ϕt[(i + 1) % nx + 1, :, :] + 8 * ϕt[i % nx + 1, :, :] -
-                           8 * ϕt[mod(i % nx - 2, nx) + 1, :, :] +
-                           ϕt[mod(i % nx - 3, nx) + 1, :, :]) / (12 * Δx)
-            ddx[i, :, :] = (-30 * ϕt[i, :, :] - ϕt[(i + 1) % nx + 1, :, :] +
-                            16 * ϕt[i % nx + 1, :, :] +
-                            16 * ϕt[mod(i % nx - 2, nx) + 1, :, :] -
-                            ϕt[mod(i % nx - 3, nx) + 1, :, :]) / (12 * Δx^2)
+            @. dx[i, :, :] = (-ϕt[(i + 1) % nx + 1, :, :] + 8 * ϕt[i % nx + 1, :, :] -
+                              8 * ϕt[mod(i % nx - 2, nx) + 1, :, :] +
+                              ϕt[mod(i % nx - 3, nx) + 1, :, :]) / (12 * Δx)
+            @. ddx[i, :, :] = (-30 * ϕt[i, :, :] - ϕt[(i + 1) % nx + 1, :, :] +
+                               16 * ϕt[i % nx + 1, :, :] +
+                               16 * ϕt[mod(i % nx - 2, nx) + 1, :, :] -
+                               ϕt[mod(i % nx - 3, nx) + 1, :, :]) / (12 * Δx^2)
         end
     elseif order == 6
         for i in 1:nx
-            dx[i, :, :] = (ϕt[(i + 2) % nx + 1, :, :] - 9 * ϕt[(i + 1) % nx + 1, :, :] +
-                           45 * ϕt[i % nx + 1, :, :] -
-                           45 * ϕt[mod(i % nx - 2, nx) + 1, :, :] +
-                           9 * ϕt[mod(i % nx - 3, nx) + 1, :, :] -
-                           ϕt[mod(i % nx - 4, nx) + 1, :, :]) / (60 * Δx)
-            ddx[i, :, :] = (-490 * ϕt[i, :, :] + 2 * ϕt[(i + 2) % nx + 1, :, :] -
-                            27 * ϕt[(i + 1) % nx + 1, :, :] + 270 * ϕt[i % nx + 1, :, :] +
-                            270 * ϕt[mod(i % nx - 2, nx) + 1, :, :] -
-                            27 * ϕt[mod(i % nx - 3, nx) + 1, :, :] +
-                            2 * ϕt[mod(i % nx - 4, nx) + 1, :, :]) / (180 * Δx^2)
+            @. dx[i, :, :] = (ϕt[(i + 2) % nx + 1, :, :] - 9 * ϕt[(i + 1) % nx + 1, :, :] +
+                              45 * ϕt[i % nx + 1, :, :] -
+                              45 * ϕt[mod(i % nx - 2, nx) + 1, :, :] +
+                              9 * ϕt[mod(i % nx - 3, nx) + 1, :, :] -
+                              ϕt[mod(i % nx - 4, nx) + 1, :, :]) / (60 * Δx)
+            @. ddx[i, :, :] = (-490 * ϕt[i, :, :] + 2 * ϕt[(i + 2) % nx + 1, :, :] -
+                               27 * ϕt[(i + 1) % nx + 1, :, :] + 270 * ϕt[i % nx + 1, :, :] +
+                               270 * ϕt[mod(i % nx - 2, nx) + 1, :, :] -
+                               27 * ϕt[mod(i % nx - 3, nx) + 1, :, :] +
+                               2 * ϕt[mod(i % nx - 4, nx) + 1, :, :]) / (180 * Δx^2)
         end
     elseif order == 8
         for i in 1:nx
-            dx[i, :, :] = (-3 * ϕt[(i + 3) % nx + 1, :, :] +
-                           32 * ϕt[(i + 2) % nx + 1, :, :] -
-                           168 * ϕt[(i + 1) % nx + 1, :, :] + 672 * ϕt[i % nx + 1, :, :]
-                           -
-                           672 * ϕt[mod(i % nx - 2, nx) + 1, :, :] +
-                           168 * ϕt[mod(i % nx - 3, nx) + 1, :, :] -
-                           32 * ϕt[mod(i % nx - 4, nx) + 1, :, :] +
-                           3 * ϕt[mod(i % nx - 5, nx) + 1, :, :]) / (840 * Δx)
-            ddx[i, :, :] = (-14350 * ϕt[i, :, :] - 9 * ϕt[(i + 3) % nx + 1, :, :] +
-                            128 * ϕt[(i + 2) % nx + 1, :, :] -
-                            1008 * ϕt[(i + 1) % nx + 1, :, :] + 8064 * ϕt[i % nx + 1, :, :]
-                            + 8064 * ϕt[mod(i % nx - 2, nx) + 1, :, :] -
-                            1008 * ϕt[mod(i % nx - 3, nx) + 1, :, :] +
-                            128 * ϕt[mod(i % nx - 4, nx) + 1, :, :] -
-                            9 * ϕt[mod(i % nx - 5, nx) + 1, :, :]) / (5040 * Δx^2)
+            @. dx[i, :, :] = (-3 * ϕt[(i + 3) % nx + 1, :, :] +
+                              32 * ϕt[(i + 2) % nx + 1, :, :] -
+                              168 * ϕt[(i + 1) % nx + 1, :, :] + 672 * ϕt[i % nx + 1, :, :] -
+                              672 * ϕt[mod(i % nx - 2, nx) + 1, :, :] +
+                              168 * ϕt[mod(i % nx - 3, nx) + 1, :, :] -
+                              32 * ϕt[mod(i % nx - 4, nx) + 1, :, :] +
+                              3 * ϕt[mod(i % nx - 5, nx) + 1, :, :]) / (840 * Δx)
+            @. ddx[i, :, :] = (-14350 * ϕt[i, :, :] - 9 * ϕt[(i + 3) % nx + 1, :, :] +
+                               128 * ϕt[(i + 2) % nx + 1, :, :] -
+                               1008 * ϕt[(i + 1) % nx + 1, :, :] + 8064 * ϕt[i % nx + 1, :, :] +
+                               8064 * ϕt[mod(i % nx - 2, nx) + 1, :, :] -
+                               1008 * ϕt[mod(i % nx - 3, nx) + 1, :, :] +
+                               128 * ϕt[mod(i % nx - 4, nx) + 1, :, :] -
+                               9 * ϕt[mod(i % nx - 5, nx) + 1, :, :]) / (5040 * Δx^2)
         end
     end
     return nothing

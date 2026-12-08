@@ -16,7 +16,16 @@ abstract type PlanType end
 "FFT plan"
 struct FFTPlan <: PlanType end
 "Finite difference plan"
-struct FiniteDifferencePlan <: PlanType end
+struct FiniteDifferencePlan <: PlanType
+    "central finite-difference order (2, 4, 6, or 8; default 6)."
+    order::Int
+    function FiniteDifferencePlan(order::Integer)
+        order in (2, 4, 6, 8) ||
+            throw(ArgumentError("FiniteDifferencePlan: unsupported order $order (use 2, 4, 6 or 8)"))
+        return new(Int(order))
+    end
+end
+FiniteDifferencePlan(; order::Integer=6) = FiniteDifferencePlan(order)
 "Compact finite difference plan (6th-order periodic compact scheme).
 
 Backend selection:
@@ -555,6 +564,8 @@ struct PlanFD2D{N} <: AbstractFDPlan{N}
     ϕxtmp::AbstractArray
     "temporary fields distributed along ``y``."
     ϕytmp::AbstractArray
+    "finite-difference order (2, 4, 6, or 8)."
+    order::Int
 end
 
 """
@@ -587,6 +598,8 @@ struct PlanFD3D{N} <: AbstractFDPlan{N}
     ϕytmp::AbstractArray
     "temporary fields distributed along ``z``."
     ϕztmp::AbstractArray
+    "finite-difference order (2, 4, 6, or 8)."
+    order::Int
 end
 
 """
@@ -916,7 +929,8 @@ function Plan(f::F;
         # create arrays for Finite Difference
         ϕxtmp = PencilArray{FFT}(undef, pen_x)
         ϕytmp = PencilArray{FFT}(undef, pen_y)
-        return PlanFD2D{N}(f, pen_x, pen_y, f.g.Δx, f.g.Δy, ϕxtmp, ϕytmp)
+        order = t isa FiniteDifferencePlan ? t.order : 6
+        return PlanFD2D{N}(f, pen_x, pen_y, f.g.Δx, f.g.Δy, ϕxtmp, ϕytmp, order)
     end
 end
 
@@ -1067,8 +1081,9 @@ function Plan(f::F;
         ϕxtmp = PencilArray{FFT}(undef, pen_x)
         ϕytmp = PencilArray{FFT}(undef, pen_y)
         ϕztmp = PencilArray{FFT}(undef, pen_z)
+        order = t isa FiniteDifferencePlan ? t.order : 6
         return PlanFD3D{N}(f, pen_x, pen_y, pen_z, f.g.Δx, f.g.Δy, f.g.Δz, ϕxtmp, ϕytmp,
-                           ϕztmp)
+                           ϕztmp, order)
     end
 end
 

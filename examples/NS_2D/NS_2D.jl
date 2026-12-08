@@ -35,7 +35,7 @@ nx = 64
 ny = 64
 
 grid = Grid((nx, ny), ((0, 2 * π), (0, 2 * π)))
-field = Field(grid, ComplexField(); ndims=2)
+field = Field(grid, ComplexField(); ndims=2, mpi_topo=mpi_topo)
 
 # The only physical parameter is the kinematic viscosity `ν`
 # (`ρ=1` is the default):
@@ -63,7 +63,7 @@ n = NumModelRK4Imp(field, param, Δt, niter, freqbckp)
 # \qquad k = (2π/L_x, 2π/L_y)
 # ```
 
-taylor_green!(field, grid.x, grid.y)
+taylor_green!(field)
 
 # We can plot the initial vorticity
 # ``ω = \partial_x u_y - \partial_y u_x``. It is computed spectrally:

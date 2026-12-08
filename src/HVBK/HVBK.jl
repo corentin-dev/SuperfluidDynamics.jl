@@ -146,7 +146,7 @@ function NumModelHVBK(fn::AbstractField,
     FT = eltype(fn.u[1].data)
     writer = WriterVTK(fn); saver = WriterSave(fn)
     writers = WriterCollection([writer, saver])
-    writer_s = WriterVTK(fs); saver_s = WriterSave(fs)
+    writer_s = WriterVTK(fs, "GPS_s.pvd"); saver_s = WriterSave(fs)
     writers_s = WriterCollection([writer_s, saver_s])
     npen = last_pencil(plan)
     bufn() = [PencilArray{FT}(undef, npen) for _ in 1:length(fn.u)]
@@ -283,7 +283,11 @@ function _hvbk_vorticity_phys!(n::NumModelHVBK, ωphys, uhat)
     else
         @. n.tmp_hat[2] = 1im * (gridξ.x * uhat[2] - gridξ.y * uhat[1])
     end
-    ldiv_all!(ωphys, n.plan, n.tmp_hat)
+    if ndims(gridξ) == 3
+        ldiv_all!(ωphys, n.plan, n.tmp_hat)
+    else
+        ldiv_all!(ωphys[2], n.plan, n.tmp_hat[2])
+    end
     return ωphys
 end
 
@@ -410,4 +414,11 @@ function timeStep!(n::NumModelHVBK)
     ldiv_all!(n.fn.u, n.plan, n.un_hat)
     ldiv_all!(n.fs.u, n.plan, n.us_hat)
     return 0
+end
+
+function _write_backup!(n::NumModelHVBK; prefix::AbstractString="res",
+                        istep::Integer=0, Δt::Real=1)
+    write!(n.writers; prefix=prefix, istep=istep, Δt=Δt)
+    write!(n.writers_s; prefix="$(prefix)_s", istep=istep, Δt=Δt)
+    return nothing
 end

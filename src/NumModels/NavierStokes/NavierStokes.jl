@@ -337,7 +337,11 @@ function rhs!(n::NumModelRK4Imp, u_hat, k_hat)
     # ω̂ = i k × û  (spectral curl)
     curl_hat!(n, n.ω_hat, u_hat)
     # ω = IFFT(ω̂)
-    ldiv_all!(n.ω, n.plan, n.ω_hat)
+    if length(n.f.g.data) == 3
+        ldiv_all!(n.ω, n.plan, n.ω_hat)
+    else
+        ldiv_all!(n.ω[2], n.plan, n.ω_hat[2])
+    end
     # dU = u × ω
     crossadvect!(n, n.dU, n.uk, n.ω)
     # k_hat = FFT(dU)
